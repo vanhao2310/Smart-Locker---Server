@@ -1,0 +1,60 @@
+import Locker from '../models/lockerModel.js';
+
+const createLocker = async (lockerData) => {
+    try {
+        const { lockerId, location } = lockerData;
+        const newLocker = await Locker.create({
+            id: lockerId,
+            location: location,
+        });
+        return newLocker;
+    } catch (error) {
+        throw new Error('Error creating locker');
+    }
+}
+
+const findLockerById = async (lockerId) => {
+    try {
+        const locker = await Locker.findByPk(lockerId);
+        if (!locker) {
+            throw new Error('Locker not found');
+        }
+        return locker;
+    } catch (error) {
+        throw new Error('Error finding locker by ID');
+    }
+}
+
+const updateLockerBorrow = async (lockerId, userId) => {
+    try {
+        const locker = await findLockerById(lockerId);
+        if (locker) {
+            locker.user_use = userId;
+            locker.status = 'IN_USE';
+            await locker.save();
+            return locker;
+        } else {
+            throw new Error('Locker not found');
+        }
+    } catch (error) {
+        throw new Error('Error updating locker borrow status');
+    }
+}
+
+const updateLockerReturn = async (lockerId) => {
+    try {
+        const locker = await findLockerById(lockerId);
+        if (locker) {
+            locker.user_use = null;
+            locker.status = 'FREE';
+            await locker.save();
+            return locker;
+        } else {
+            throw new Error('Locker not found');
+        }
+    } catch (error) {
+        throw new Error('Error updating locker return status');
+    }
+}
+
+export { createLocker, findLockerById, updateLockerBorrow, updateLockerReturn };
