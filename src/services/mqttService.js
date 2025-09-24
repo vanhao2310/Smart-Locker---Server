@@ -2,14 +2,16 @@ import mqttClient from '../config/mqtt.js';
 
 import { findCardById } from './rfidCardService.js';
 import {addLog} from './logService.js';
-import { findLockerById, updateLockerBorrow, updateLockerReturn } from './lockerService.js';
+import { findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus} from './lockerService.js';
 import { findUserById } from './userService.js';
+import handle from 'mqtt/lib/handlers/index';
 
 const borrowTopic = 'locker/borrow/';
 const returnTopic = 'locker/return/';
 const openTopic = 'locker/open/';
 const controlTopic = 'locker/control/';
 const logTopic = 'locker/log';
+const connectionStatusTopic = 'locker/connection_status';
 
 // setup the callbacks
 mqttClient.on('connect', function () {
@@ -49,6 +51,13 @@ mqttClient.subscribe(logTopic, (err) => {
         console.log('Subscribed to topic: ' + logTopic);
     }
 });
+mqttClient.subscribe(connectionStatusTopic, (err) => {
+    if (err) {
+        console.error('Failed to subscribe to topic:', err);
+    } else {
+        console.log('Subscribed to topic: ' + connectionStatusTopic);
+    }
+});
 
 
 
@@ -72,6 +81,10 @@ mqttClient.on('message', async (topic, message) => {
     else if (topic === logTopic) {
         const {cardId, lockerId, action } = data;
         handleLogRequest(cardId, lockerId, action);
+    }
+    else if (topic == connectionStatusTopic) {
+        const { lockerId, status } = data;
+        handleUpdateConnectionStatus(lockerId, status);
     }
 });
 
@@ -119,6 +132,18 @@ async function handleLogRequest(cardId, lockerId, action) {
         })
     } catch (error) {
         console.error('Error finding locker on handle Log request:', error);
+    }
+}
+
+async function handleUpdateConnectionStatus(lockerId, status) {
+    try {
+        const locker = await updateLockerConnectionStatus(lockerId, status);
+        console.log(
+            'Locker ID:', lockerId,
+            'Status:', status.toString()
+        )
+    } catch (error) {
+        console.error('Error updating locker connection status:', error);
     }
 }
 

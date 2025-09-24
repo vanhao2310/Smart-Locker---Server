@@ -15,6 +15,9 @@ const handleBorrowRequest = async (req, res) => {
         if (!locker) {
             return res.status(404).json({ message: 'Locker not found' });
         }
+        if (locker.connection_status !== 'CONNECTED') {
+            return res.status(400).json({ message: 'Locker is not connected' });
+        }
         if (locker.status !== 'FREE') {
             return res.status(400).json({ message: 'Locker is not available' });
         }
@@ -61,6 +64,9 @@ const handleReturnRequest = async (req, res) => {
         if (!locker) {
             return res.status(404).json({ message: 'Locker not found' });
         }
+        if (locker.connection_status !== 'CONNECTED') {
+            return res.status(400).json({ message: 'Locker is not connected' });
+        }
         if (locker.status !== 'IN_USE') {
             return res.status(400).json({ message: 'Locker is not in use' });
         }
@@ -99,6 +105,9 @@ const handleOpenRequest = async (req, res) => {
         const locker = await findLockerById(lockerId);
         if (!locker) {
             return res.status(404).json({ message: 'Locker not found' });
+        }
+        if (locker.connection_status !== 'CONNECTED') {
+            return res.status(400).json({ message: 'Locker is not connected' });
         }
         if (locker.status !== 'IN_USE') {
             return res.status(400).json({ message: 'Locker is not in use' });

@@ -57,4 +57,19 @@ const updateLockerReturn = async (lockerId) => {
     }
 }
 
-export { createLocker, findLockerById, updateLockerBorrow, updateLockerReturn };
+const updateLockerConnectionStatus = async (lockerId, status) => {
+    try {
+        const locker = await findLockerById(lockerId); 
+        if (locker) {
+            locker.connection_status = status;
+            await locker.save();
+            return locker;
+        } else {
+            throw new Error('Locker not found');
+        }
+    } catch (error) {
+        throw new Error('Error updating locker connection status');
+    }
+}
+
+export { createLocker, findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus };

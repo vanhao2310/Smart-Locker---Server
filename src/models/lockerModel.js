@@ -8,7 +8,6 @@ Locker.init(
     {
         id: {
             type: DataTypes.STRING,
-            autoIncrement: false,
             primaryKey: true,
         },
         location: {
@@ -19,6 +18,11 @@ Locker.init(
         status: {
             type: DataTypes.ENUM("FREE", "IN_USE", "OUT_OF_SERVICE"),
             defaultValue: "FREE",
+            allowNull: false,
+        },
+        connection_status: {
+            type: DataTypes.ENUM("CONNECTED", "DISCONNECTED"),
+            defaultValue: "DISCONNECTED",
             allowNull: false,
         },
         user_use: {
