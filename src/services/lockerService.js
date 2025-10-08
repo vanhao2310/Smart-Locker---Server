@@ -72,4 +72,13 @@ const updateLockerConnectionStatus = async (lockerId, status) => {
     }
 }
 
-export { createLocker, findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus };
+const getAllLockers = async () => {
+    try {
+        const lockers = await Locker.findAll();
+        return lockers;
+    } catch (error) {
+        throw new Error('Error retrieving lockers');
+    }
+}
+
+export { createLocker, findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus, getAllLockers };

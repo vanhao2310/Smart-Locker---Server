@@ -1,4 +1,4 @@
-import {findLockerById, updateLockerBorrow, updateLockerReturn} from '../services/lockerService.js';
+import {findLockerById, getAllLockers, updateLockerBorrow, updateLockerReturn} from '../services/lockerService.js';
 import { findCardByUserId } from '../services/rfidCardService.js';
 import { findUserById } from '../services/userService.js';
 import { sendCmdControl } from '../services/mqttService.js';
@@ -132,4 +132,14 @@ const handleOpenRequest = async (req, res) => {
     }
 }
 
-export { handleBorrowRequest, handleReturnRequest, handleOpenRequest };
+const handleGetAllLockers = async (req, res) => {
+    try {
+        const lockers = await getAllLockers();
+        return res.status(200).json(lockers);
+    } catch (error) {
+        console.error('Error fetching lockers:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
+export { handleBorrowRequest, handleReturnRequest, handleOpenRequest, handleGetAllLockers };
