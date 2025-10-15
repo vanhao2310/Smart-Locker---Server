@@ -135,7 +135,7 @@ const handleOpenRequest = async (req, res) => {
 const handleGetAllLockers = async (req, res) => {
     try {
         const lockers = await getAllLockers();
-        return res.status(200).json(lockers);
+        return res.status(200).json({lockers: lockers});
     } catch (error) {
         console.error('Error fetching lockers:', error);
         return res.status(500).json({ message: 'Internal server error' });

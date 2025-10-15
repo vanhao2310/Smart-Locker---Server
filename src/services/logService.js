@@ -11,9 +11,35 @@ const addLog = async (logData) => {
         return newLog;
     } catch (error) {
         console.error('Error creating log:', error.message);
-        console.error('Error creating log:', error);
-        // throw new Error('Error creating log' + error.message);
+        throw new Error('Error creating log' + error.message);
     }
 }
 
-export { addLog };
+const getAllLogs = async () => {
+    try {
+        const logs = await Log.findAll();   
+        return logs;
+    } catch (error) {
+        throw new Error('Error fetching logs');
+    }
+}
+
+const getLogsByUserId = async (userId) => {
+    try {
+        const logs = await Log.findAll({ where: { userId: userId } });  
+        return logs;
+    } catch (error) {
+        throw new Error('Error fetching logs by user ID');
+    }
+}
+
+const getLogsByLockerId = async (lockerId) => {
+    try {
+        const logs = await Log.findAll({ where: { lockerId: lockerId } });  
+        return logs;
+    } catch (error) {
+        throw new Error('Error fetching logs by locker ID');
+    }
+}
+
+export { addLog, getAllLogs, getLogsByUserId, getLogsByLockerId };

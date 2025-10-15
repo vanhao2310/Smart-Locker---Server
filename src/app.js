@@ -16,9 +16,16 @@ import mqtt from 'mqtt';
 import {createUser} from './services/userService.js';
 import {createCard} from './services/rfidCardService.js';
 import {createLocker} from './services/lockerService.js';
+import { createNotification } from './services/notificationService.js';
+import { addLog } from './services/logService.js';
+
+
 
 import userRoutes from './routes/userRoute.js';
 import lockerRoute from './routes/lockerRoute.js';
+import logRoute from './routes/logRoute.js';
+import notificationRoute from './routes/notificationRoute.js';
+
 
 dotenv.config();
 
@@ -34,6 +41,10 @@ app.use(cors({ origin: 'http://localhost:3000' }));
 //Routes
 app.use('/api/users', userRoutes);
 app.use('/api/control', lockerRoute);
+app.use('/api/logs', logRoute);
+app.use('/api/notifications', notificationRoute);
+
+
 //test db connection
 sequelize
     .authenticate()
@@ -70,7 +81,7 @@ try {
     console.error('Error creating user:', error.message);
 }
 try {
-    const locker = await createLocker({
+    const lockers = await createLocker({
         lockerId: 'esp32_01',
         location: 'HUST_Library_01_01',
     });
@@ -78,11 +89,98 @@ try {
     console.error('Error creating locker:', error.message);
 }
 try {
+    const lockers = await createLocker({
+        lockerId: 'esp32_02',
+        location: 'HUST_Library_01_02',
+    });
+} catch (error) {
+    console.error('Error creating locker:', error.message);
+}
+try {
+    const lockers = await createLocker({
+        lockerId: 'esp32_03',
+        location: 'HUST_Library_01_03',
+    });
+} catch (error) {
+    console.error('Error creating locker:', error.message);
+}
+
+try {
+    const lockers = await createLocker({
+        lockerId: 'esp32_04',
+        location: 'HUST_Library_01_04',
+    });
+} catch (error) {
+    console.error('Error creating locker:', error.message);
+}
+
+try {
     const card = await createCard({
         cardId: 'CC 86 35 03',
         userId: 1,
     });
 } catch (error) {
     console.error('Error creating card:', error.message);
+}
+
+try {
+    const notification = await createNotification({
+        title: 'Nhắc nhở trả tủ',
+        content: 'Bạn đã mượn tủ 01 từ 2 ngày trước. Vui lòng trả lại tủ đúng hạn để tránh bị phạt.',
+        userId: 1,
+    });
+} catch (error) {
+    console.error('Error creating notification:', error.message);
+}
+
+try {
+    const notification = await createNotification({
+        title: 'Trả tủ thành công',
+        content: 'Bạn đã trả tủ 01 thành công. Cảm ơn bạn đã sử dụng dịch vụ của chúng tôi.',
+        userId: 1,
+    });
+} catch (error) {
+    console.error('Error creating notification:', error.message);
+}
+
+try {
+    const notification = await createNotification({
+        title: 'Tủ lỗi',
+        content: 'Tủ 01 gặp sự cố không thể mở được. Chúng tôi đang khắc phục sự cố này. Xin lỗi vì sự bất tiện này.',
+        userId: 1,
+    });
+} catch (error) {
+    console.error('Error creating notification:', error.message);
+}
+
+
+//add log onto db
+try {
+    const log = await addLog({
+        userId: 1,
+        lockerId: 'esp32_01',
+        action: 'BORROW',
+    }); 
+} catch (error) {
+    console.error('Error creating log:', error.message);
+}
+try {
+    const log = await addLog({
+        userId: 1,
+        lockerId: 'esp32_01',
+        action: 'RETURN',
+    });
+} catch (error) {
+    console.error('Error creating log:', error.message);
+}
+
+try {
+    const log = await addLog({
+        userId: 1,
+        lockerId: 'esp32_01',
+        action: 'OPEN',
+    });
+} catch (error) {
+    console.error('Error creating log:', error.message);
 }
 
