@@ -25,6 +25,7 @@ import userRoutes from './routes/userRoute.js';
 import lockerRoute from './routes/lockerRoute.js';
 import logRoute from './routes/logRoute.js';
 import notificationRoute from './routes/notificationRoute.js';
+import { ENUM } from 'sequelize';
 
 
 dotenv.config();
@@ -80,6 +81,17 @@ try {
 } catch (error) {
     console.error('Error creating user:', error.message);
 }
+
+try {
+    const user = await createUser({
+        username: 'haovv215572e',
+        password: '23102003',
+        email: 'hao.vv215572e@sis.hust.edu.vn',
+        fullName: 'Vu Van HaoHao',
+    });
+} catch (error) {
+    console.error('Error creating user:', error.message);
+}
 try {
     const lockers = await createLocker({
         lockerId: 'esp32_01',
@@ -92,6 +104,8 @@ try {
     const lockers = await createLocker({
         lockerId: 'esp32_02',
         location: 'HUST_Library_01_02',
+        status: "FREE",
+        connection_status: "CONNECTED",
     });
 } catch (error) {
     console.error('Error creating locker:', error.message);
@@ -100,6 +114,8 @@ try {
     const lockers = await createLocker({
         lockerId: 'esp32_03',
         location: 'HUST_Library_01_03',
+        status: "FREE",
+        connection_status: "CONNECTED",
     });
 } catch (error) {
     console.error('Error creating locker:', error.message);
@@ -109,6 +125,9 @@ try {
     const lockers = await createLocker({
         lockerId: 'esp32_04',
         location: 'HUST_Library_01_04',
+        status: "IN_USE",
+        connection_status: "CONNECTED",
+        user_use: 2,
     });
 } catch (error) {
     console.error('Error creating locker:', error.message);
@@ -118,6 +137,14 @@ try {
     const card = await createCard({
         cardId: 'CC 86 35 03',
         userId: 1,
+    });
+} catch (error) {
+    console.error('Error creating card:', error.message);
+}
+try {
+    const card = await createCard({
+        cardId: 'CX 89 36 03',
+        userId: 2,
     });
 } catch (error) {
     console.error('Error creating card:', error.message);

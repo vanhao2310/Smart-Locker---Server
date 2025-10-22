@@ -42,6 +42,13 @@ const handleBorrowRequest = async (req, res) => {
             return res.status(400).json({ message: 'Card is not active' });
         }
 
+        //chi duoc muon 1 tu
+        const lockersInUse = await getAllLockers();
+        const userLockersInUse = lockersInUse.filter(l => l.user_use === user.id && l.status === 'IN_USE');
+        if (userLockersInUse.length > 0) {
+            return res.status(400).json({ message: 'User is already using a locker' });
+        }
+
         sendCmdControl(lockerId, JSON.stringify({ cardId: card.cardId, cmd: "borrow" }));
         await updateLockerBorrow(lockerId, user.id);
 

@@ -6,6 +6,9 @@ const createLocker = async (lockerData) => {
         const newLocker = await Locker.create({
             id: lockerId,
             location: location,
+            status: lockerData.status || 'FREE',
+            connection_status: lockerData.connection_status || 'DISCONNECTED',
+            user_use: lockerData.user_use || null,
         });
         return newLocker;
     } catch (error) {

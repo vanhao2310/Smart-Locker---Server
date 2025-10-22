@@ -41,7 +41,7 @@ const handleUpdateNotificationStatus = async (req, res) => {
             return res.status(404).json({ message: 'Notification not found' });
         }
         const updatedNotification = await updateNotificationStatus(notificationId, updateIsRead);
-        res.status(200).json({ notification: updatedNotification });
+        res.status(200).json(updatedNotification);
         
     } catch (error) {
         res.status(500).json({ error: error.message });
