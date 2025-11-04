@@ -23,7 +23,7 @@ const findUserByUsername = async (username) => {
 
 const createUser = async (userData) => {
     try {
-        const { username, password, email, fullName} = userData;
+        const { username, password, email, fullName, role} = userData;
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
         const newUser = await User.create({
@@ -31,6 +31,7 @@ const createUser = async (userData) => {
             password: hashedPassword,
             fullName: fullName,
             email: email,
+            role: role || "USER",
         });
         return newUser;
     } catch (error) {
@@ -38,4 +39,53 @@ const createUser = async (userData) => {
     }
 }
 
-export {findUserById, findUserByUsername, createUser};
+const findAllUsers = async () => {
+    try {
+        const users = await User.findAll();
+        return users;
+    } catch (error) {
+        throw new Error("Error retrieving users");
+    }
+}
+
+
+const changeUserPassword = async (userId, newPassword) => {
+    try {
+        const user = await findUserById(userId);
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(newPassword, salt);
+        user.password = hashedPassword;
+        await user.save();
+        return  user;
+    } catch (error) {
+        throw new Error("Error changing user password");
+    }
+};
+
+
+const changeUserBlockStatus = async (userId, isBlock) => {
+    try {
+        const user = await findUserById(userId);
+        user.isBlock = isBlock;
+        await user.save();
+        return user;
+    } catch (error) {
+        throw new Error("Error changing user block status");
+    }   
+};
+
+const updateUser = async (userId, updateData) => {
+    try {
+        const user = await findUserById(userId);
+        Object.keys(updateData).forEach((key) => {
+            user[key] = updateData[key];
+        });            
+        await user.save();
+        return user;
+    } catch (error) {
+        throw new Error("Error updating user data");
+    }
+};
+
+export {findUserById, findUserByUsername, createUser, findAllUsers, 
+        changeUserPassword, changeUserBlockStatus, updateUser};

@@ -49,5 +49,15 @@ const handleUpdateNotificationStatus = async (req, res) => {
     }
 }
 
+const handleGetAllNotifications = async (req, res) => {
+    try {
+        const notifications = await getAllNotifications();
+        res.status(200).json({notifications: notifications});
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+        console.log("error in getAllNotifications", error.message);
+    }   
+}
 
-export { handleGetNotificationsByUserId, handleCreateNotification, handleUpdateNotificationStatus };
+
+export { handleGetNotificationsByUserId, handleCreateNotification, handleUpdateNotificationStatus, handleGetAllNotifications };

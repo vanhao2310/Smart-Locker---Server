@@ -12,11 +12,12 @@ const getAllNotifications = async () => {
 
 const createNotification = async (notificationData) => {
     try {
-        const { title, content, userId } = notificationData;
+        const { title, content, userId, type } = notificationData;
         const newNotification = await Notification.create({
             title: title,
             content: content,
             userId: userId,
+            type: type || "INFO",
         });
         return newNotification;
     } catch (error) {

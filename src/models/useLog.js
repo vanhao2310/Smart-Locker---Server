@@ -36,6 +36,11 @@ const UseLog = sequelize.define(
             defaultValue: "UNDEFINE",
             allowNull: false,
         },
+        method: {
+            type: DataTypes.ENUM("MOBILE_APP", "RFID_CARD", "ADMIN_SYSTEM", "UNDEFINE"),
+            defaultValue: "UNDEFINE",
+            allowNull: false,
+        }
     },
     {
         sequelize,

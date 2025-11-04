@@ -33,7 +33,7 @@ Card.init(
             type: DataTypes.ENUM("ACTIVE", "INACTIVE"),
             defaultValue: "ACTIVE",
             allowNull: false,
-        }
+        },
     },
     {
         sequelize,

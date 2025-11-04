@@ -1,10 +1,10 @@
 import jwt from 'jsonwebtoken';
 
-const generateTokenAndSetCookie = (userID, res) => {
+const generateTokenAndSetCookie = (user, res) => {
     const token = jwt.sign(
-        {userID}, //payload
+        {userID: user.id , role: user.role}, //payload
         process.env.JWT_SECRET_KEY, //secret key 
-        {expiresIn: "15d",} //expires in 15 days
+        {expiresIn: "7d",} //expires in 7 days
     );
 
     res.cookie("jwt", token, {

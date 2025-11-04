@@ -139,6 +139,36 @@ const handleOpenRequest = async (req, res) => {
     }
 }
 
+//handle reset request
+const handleResetRequest = async (req, res) => {
+    const { lockerId } = req.body;
+    if (!lockerId) {
+        return res.status(400).json({ message: 'Locker ID is required' });
+    }
+    try {
+        //check locker
+        const locker = await findLockerById(lockerId);
+        if (!locker) {
+            return res.status(404).json({ message: 'Locker not found' });
+        }
+        if (locker.connection_status !== 'CONNECTED') {
+            return res.status(400).json({ message: 'Locker is not connected' });
+        }
+        if (locker.status !== 'IN_USE') {
+            return res.status(400).json({ message: 'Locker is not in use' });
+        }
+
+        //send reset command
+        sendCmdControl(lockerId, JSON.stringify({ cardId: "admin", cmd: "reset" }));
+        await updateLockerReturn(lockerId);
+
+        return res.status(200).json({ message: 'Locker reset successfully' });
+    } catch (error) {
+        console.error('Error handling reset request:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
 const handleGetAllLockers = async (req, res) => {
     try {
         const lockers = await getAllLockers();
@@ -149,4 +179,4 @@ const handleGetAllLockers = async (req, res) => {
     }
 }
 
-export { handleBorrowRequest, handleReturnRequest, handleOpenRequest, handleGetAllLockers };
+export { handleBorrowRequest, handleReturnRequest, handleOpenRequest, handleGetAllLockers, handleResetRequest };

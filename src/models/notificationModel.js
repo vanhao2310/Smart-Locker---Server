@@ -23,6 +23,11 @@ Notification.init(
             defaultValue: false,
             allowNull: false,
         },
+        type: {
+            type: DataTypes.ENUM("SYSTEM", "WARNING-USER", "INFO"),
+            defaultValue: "INFO",
+            allowNull: false,
+        }
     },
     {
         sequelize,
@@ -33,16 +38,21 @@ Notification.init(
     }
 );
 
-
+//type SYSTEM : notification from system to all users
+//type WARNING-USER : notification from system to specific user about warning
+//type INFO : notification from system to specific user about information
 // Define the association
 User.hasMany(Notification, {
     foreignKey: {
         name: "userId",
-        allowNull: false,
+        allowNull: true,
     },
 });
 Notification.belongsTo(User, {
-    foreignKey: "userId",
+    foreignKey: {
+        name: "userId",
+        allowNull: true,
+    },
 });
 
 export default Notification;

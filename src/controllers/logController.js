@@ -54,7 +54,7 @@ const handleGetLogsByLockerId = async (req, res) => {
     } catch (error) {
         res.status(500).json({ error: error.message });
         console.log("error in handleGetLogsByLockerId", error.message);
-    }   
+    }
 }
 
 export { handleAddLog, handleGetAllLogs, handleGetLogsByUserId, handleGetLogsByLockerId };

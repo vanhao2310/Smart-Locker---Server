@@ -1,12 +1,14 @@
 import express from 'express';
-import { handleGetNotificationsByUserId, handleCreateNotification, handleUpdateNotificationStatus }  from '../controllers/notificationController.js';
-import protectRoute from '../middleware/protectRoute.js';
+import { handleGetNotificationsByUserId, handleCreateNotification, handleUpdateNotificationStatus, handleGetAllNotifications }  from '../controllers/notificationController.js';
+import {protectRoute, isAdmin} from '../middleware/protectRoute.js';
 
 const router = express.Router();
 
-router.post('/', protectRoute, handleCreateNotification);
+
 router.get('/user/:userId', protectRoute, handleGetNotificationsByUserId);
 router.put('/', protectRoute, handleUpdateNotificationStatus);
 
+router.post('/', protectRoute, isAdmin, handleCreateNotification);
+router.get('/', protectRoute, isAdmin, handleGetAllNotifications);
 
 export default router;

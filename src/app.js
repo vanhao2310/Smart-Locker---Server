@@ -6,11 +6,6 @@ import cors  from 'cors';
 import './services/mqttService.js';
 
 //import models
-import User from './models/userModel.js';
-import Card from './models/rfidCardModel.js';
-import Locker from './models/lockerModel.js';
-import Notification from './models/notificationModel.js';
-import UseLog from './models/useLog.js';
 import mqtt from 'mqtt';
 
 import {createUser} from './services/userService.js';
@@ -25,6 +20,8 @@ import userRoutes from './routes/userRoute.js';
 import lockerRoute from './routes/lockerRoute.js';
 import logRoute from './routes/logRoute.js';
 import notificationRoute from './routes/notificationRoute.js';
+import cardRoute from './routes/cardRoute.js';
+
 import { ENUM } from 'sequelize';
 
 
@@ -44,6 +41,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/control', lockerRoute);
 app.use('/api/logs', logRoute);
 app.use('/api/notifications', notificationRoute);
+app.use('/api/cards', cardRoute);
 
 
 //test db connection
@@ -92,6 +90,18 @@ try {
 } catch (error) {
     console.error('Error creating user:', error.message);
 }
+try {
+    const user = await createUser({
+        username: 'admin',
+        password: 'admin',
+        email: 'admin@hust.edu.vn',
+        fullName: 'Administrator',
+        role: 'ADMIN',
+    });
+} catch (error) {
+    console.error('Error creating user:', error.message);
+}
+
 try {
     const lockers = await createLocker({
         lockerId: 'esp32_01',
@@ -174,7 +184,8 @@ try {
     const notification = await createNotification({
         title: 'Tủ lỗi',
         content: 'Tủ 01 gặp sự cố không thể mở được. Chúng tôi đang khắc phục sự cố này. Xin lỗi vì sự bất tiện này.',
-        userId: 1,
+        userId: null,
+        type: "SYSTEM",
     });
 } catch (error) {
     console.error('Error creating notification:', error.message);

@@ -33,7 +33,12 @@ User.init(
         type: DataTypes.BOOLEAN,
         defaultValue: false,
         allowNull: false,
-    }
+    },
+    role: {
+      type: DataTypes.ENUM("ADMIN", "USER"),
+      defaultValue: "USER",
+      allowNull: false,
+    },
   },
   {
     sequelize,
