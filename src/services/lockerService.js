@@ -1,14 +1,17 @@
 import Locker from '../models/lockerModel.js';
+import User from '../models/userModel.js';
 
 const createLocker = async (lockerData) => {
     try {
-        const { lockerId, location } = lockerData;
+        const { lockerId, location, status, connection_status, user_use, is_active, isLocked } = lockerData;
         const newLocker = await Locker.create({
             id: lockerId,
             location: location,
-            status: lockerData.status || 'FREE',
-            connection_status: lockerData.connection_status || 'DISCONNECTED',
-            user_use: lockerData.user_use || null,
+            status: status || 'FREE',
+            connection_status: connection_status || 'DISCONNECTED',
+            user_use: user_use || null,
+            is_active: is_active || false,
+            isLocked: isLocked || false
         });
         return newLocker;
     } catch (error) {
@@ -84,4 +87,120 @@ const getAllLockers = async () => {
     }
 }
 
-export { createLocker, findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus, getAllLockers };
+const getAllLockersForAdmin = async () => {
+    try {
+        const lockers = await Locker.findAll({
+            include: [{
+                model: User,
+                as: 'user',
+                required: false, // LEFT JOIN để lấy cả locker không có user
+                attributes: ['id', 'fullName', 'email']
+            }]
+        });
+        // Map lại data để chỉ lấy các trường user cần thiết trực tiếp trong locker object
+        return lockers.map(locker => {
+            const lockerData = locker.toJSON();
+            lockerData.userId = lockerData.user_use;
+            lockerData.userFullName = lockerData.user ? lockerData.user.fullName : null;
+            lockerData.userEmail = lockerData.user ? lockerData.user.email : null;
+            delete lockerData.user;
+            return lockerData;
+        });
+    } catch (error) {
+        throw new Error('Error retrieving lockers for admin');
+    }
+}
+
+const updateLockerActiveStatus = async (lockerId, isActive) => {
+    try {
+        const locker = await findLockerById(lockerId);
+        if (locker) {
+            locker.is_active = isActive;
+            await locker.save();
+            return locker;
+        } else {
+            throw new Error('Locker not found');
+        }
+    } catch (error) {
+        throw new Error('Error updating locker active status');
+    }
+}
+
+const updateLockerLockStatus = async (lockerId, isLocked) => {
+    try {
+        const locker = await findLockerById(lockerId);
+        if (locker) {
+            locker.isLocked = isLocked;
+            await locker.save();
+            return locker;
+        } else {
+            throw new Error('Locker not found');
+        }
+    } catch (error) {
+        throw new Error('Error updating locker lock status');
+    }
+}
+
+const updateLockerLocation = async (lockerId, location) => {
+    try {
+        const locker = await findLockerById(lockerId);
+        if (locker) {
+            locker.location = location;
+            await locker.save();
+            return locker;
+        } else {
+            throw new Error('Locker not found');
+        }
+    } catch (error) {
+        throw new Error('Error updating locker location');
+    }
+}
+
+const getInactiveLockers = async () => {
+    try {
+        const lockers = await Locker.findAll({
+            where: {
+                is_active: false
+            },
+            attributes: ['id', 'location', 'status', 'connection_status', 'is_active', 'isLocked']
+        });
+        return lockers;
+    } catch (error) {
+        throw new Error('Error retrieving inactive lockers');
+    }
+}
+
+const activateMultipleLockers = async (lockerIds) => {
+    try {
+        if (!Array.isArray(lockerIds) || lockerIds.length === 0) {
+            throw new Error('Locker IDs array is required and must not be empty');
+        }
+        
+        const result = await Locker.update(
+            { is_active: true },
+            {
+                where: {
+                    id: lockerIds,
+                    is_active: false
+                }
+            }
+        );
+        
+        // Lấy lại danh sách các tủ đã được kích hoạt
+        const activatedLockers = await Locker.findAll({
+            where: {
+                id: lockerIds,
+                is_active: true
+            }
+        });
+        
+        return {
+            updatedCount: result[0],
+            activatedLockers: activatedLockers
+        };
+    } catch (error) {
+        throw new Error('Error activating multiple lockers: ' + error.message);
+    }
+}
+
+export { createLocker, findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus, getAllLockers, getAllLockersForAdmin, updateLockerActiveStatus, updateLockerLockStatus, updateLockerLocation, getInactiveLockers, activateMultipleLockers };

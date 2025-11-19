@@ -1,9 +1,10 @@
 import mqttClient from '../config/mqtt.js';
 
-import { findCardById } from './rfidCardService.js';
+import { findCardById, createCard, resetGuestCard } from './rfidCardService.js';
 import {addLog} from './logService.js';
 import { findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus} from './lockerService.js';
 import { findUserById } from './userService.js';
+import { updateGuestCardId, findGuestById } from './guestService.js';
 import handle from 'mqtt/lib/handlers/index';
 
 const borrowTopic = 'locker/borrow/';
@@ -12,6 +13,9 @@ const openTopic = 'locker/open/';
 const controlTopic = 'locker/control/';
 const logTopic = 'locker/log';
 const connectionStatusTopic = 'locker/connection_status';
+const guestDataTopic = 'guest/data';
+const guestCardTopic = 'guest/card';
+const guestResetTopic = 'guest/reset';
 
 // setup the callbacks
 mqttClient.on('connect', function () {
@@ -58,6 +62,20 @@ mqttClient.subscribe(connectionStatusTopic, (err) => {
         console.log('Subscribed to topic: ' + connectionStatusTopic);
     }
 });
+mqttClient.subscribe(guestCardTopic, (err) => {
+    if (err) {
+        console.error('Failed to subscribe to topic:', err);
+    } else {
+        console.log('Subscribed to topic: ' + guestCardTopic);
+    }
+});
+mqttClient.subscribe(guestResetTopic, (err) => {
+    if (err) {
+        console.error('Failed to subscribe to topic:', err);
+    } else {
+        console.log('Subscribed to topic: ' + guestResetTopic);
+    }
+});
 
 
 
@@ -85,6 +103,14 @@ mqttClient.on('message', async (topic, message) => {
     else if (topic == connectionStatusTopic) {
         const { lockerId, status } = data;
         handleUpdateConnectionStatus(lockerId, status);
+    }
+    else if (topic === guestCardTopic) {
+        const { cardId, guestId } = data;
+        handleGuestCardUpdate(cardId, guestId);
+    }
+    else if (topic === guestResetTopic) {
+        const { cardId } = data;
+        handleGuestCardReset(cardId);
     }
 });
 
@@ -237,4 +263,75 @@ function sendCmdControl(lockerId, cmd) {
     mqttClient.publish(controlTopic + lockerId,  cmd);
 }
 
-export {sendCmdControl};
+function sendGuestDataToMQTT(guestData) {
+    const { guestId, fullName, hashData } = guestData;
+    const message = JSON.stringify({
+        guestId: guestId,
+        fullName: fullName,
+        hashData: hashData
+    });
+    mqttClient.publish(guestDataTopic, message);
+    console.log('Published guest data to MQTT:', message);
+}
+
+async function handleGuestCardUpdate(cardId, guestId) {
+    try {
+        // Kiểm tra guest tồn tại
+        const guest = await findGuestById(guestId);
+        if (!guest) {
+            console.error('Guest not found:', guestId);
+            return;
+        }
+        
+        // Kiểm tra card đã tồn tại chưa, nếu chưa thì tạo mới
+        let card;
+        try {
+            card = await findCardById(cardId);
+            // Card đã tồn tại, kiểm tra xem có đang được sử dụng bởi user/guest khác không
+            if (card.userId !== null) {
+                console.warn('Card is already assigned to a user:', cardId);
+                // Vẫn tiếp tục cập nhật guest với cardId này
+            }
+        } catch (error) {
+            // Card chưa tồn tại, tạo mới
+            card = await createCard({
+                cardId: cardId,
+                userId: null,
+                cardType: 'GUEST'
+            });
+            console.log('Created new GUEST card:', cardId);
+        }
+        
+        // Cập nhật cardId vào guest và chuyển status sang ACTIVE
+        await updateGuestCardId(guestId, cardId);
+        console.log(
+            'Guest ID:', guestId,
+            'Card ID:', cardId,
+            'Status updated to ACTIVE'
+        );
+    } catch (error) {
+        console.error('Error updating guest card ID:', error);
+    }
+}
+
+async function handleGuestCardReset(cardId) {
+    try {
+        if (!cardId) {
+            console.error('Card ID is required for guest card reset');
+            return;
+        }
+        
+        const result = await resetGuestCard(cardId);
+        console.log(
+            'Guest card reset via MQTT:',
+            'Card ID:', cardId,
+            'Message:', result.message,
+            'Deleted Guest:', result.deletedGuest ? result.deletedGuest.fullName : 'None'
+        );
+    } catch (error) {
+        console.error('Error resetting guest card via MQTT:', error.message);
+        // Không throw error để không ảnh hưởng đến các message khác
+    }
+}
+
+export {sendCmdControl, sendGuestDataToMQTT};

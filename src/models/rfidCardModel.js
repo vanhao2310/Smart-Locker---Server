@@ -34,6 +34,11 @@ Card.init(
             defaultValue: "ACTIVE",
             allowNull: false,
         },
+        cardType: {
+            type: DataTypes.ENUM("USER", "GUEST"),
+            defaultValue: "GUEST",
+            allowNull: false,
+        },
     },
     {
         sequelize,

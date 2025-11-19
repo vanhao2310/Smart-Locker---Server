@@ -21,6 +21,11 @@ import lockerRoute from './routes/lockerRoute.js';
 import logRoute from './routes/logRoute.js';
 import notificationRoute from './routes/notificationRoute.js';
 import cardRoute from './routes/cardRoute.js';
+import guestRoute from './routes/guestRoute.js';
+
+// Import models to set up associations
+import Card from './models/rfidCardModel.js';
+import Guest from './models/guestModel.js';
 
 import { ENUM } from 'sequelize';
 
@@ -34,7 +39,10 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json({ limit: "50mb" })); // To parse JSON data in the req.body
 app.use(express.urlencoded({ extended: true })); // nhận dữ liệu từ form của request cho phép dữ liệu phức tạp, object lồng nhau
 app.use(cookieParser());
-app.use(cors({ origin: 'http://localhost:3000' }));
+app.use(cors({
+  origin: "http://localhost:5000",  // FE running here
+  credentials: true
+}));
 
 //Routes
 app.use('/api/users', userRoutes);
@@ -42,7 +50,14 @@ app.use('/api/control', lockerRoute);
 app.use('/api/logs', logRoute);
 app.use('/api/notifications', notificationRoute);
 app.use('/api/cards', cardRoute);
+app.use('/api/guests', guestRoute);
 
+
+// Set up Card-Guest association (avoiding circular dependency)
+Card.hasOne(Guest, {
+    foreignKey: "cardId",
+    as: "guest",
+});
 
 //test db connection
 sequelize
@@ -106,6 +121,7 @@ try {
     const lockers = await createLocker({
         lockerId: 'esp32_01',
         location: 'HUST_Library_01_01',
+        is_active: true,
     });
 } catch (error) {
     console.error('Error creating locker:', error.message);
@@ -116,6 +132,7 @@ try {
         location: 'HUST_Library_01_02',
         status: "FREE",
         connection_status: "CONNECTED",
+        is_active: true,
     });
 } catch (error) {
     console.error('Error creating locker:', error.message);
@@ -126,6 +143,7 @@ try {
         location: 'HUST_Library_01_03',
         status: "FREE",
         connection_status: "CONNECTED",
+        is_active: true,
     });
 } catch (error) {
     console.error('Error creating locker:', error.message);
@@ -138,6 +156,7 @@ try {
         status: "IN_USE",
         connection_status: "CONNECTED",
         user_use: 2,
+        is_active: true,
     });
 } catch (error) {
     console.error('Error creating locker:', error.message);
@@ -158,6 +177,53 @@ try {
     });
 } catch (error) {
     console.error('Error creating card:', error.message);
+}
+
+// Create guest cards
+try {
+    const card = await createCard({
+        cardId: 'GUEST_001',
+        userId: null,
+        cardType: 'GUEST',
+    });
+} catch (error) {
+    console.error('Error creating guest card:', error.message);
+}
+try {
+    const card = await createCard({
+        cardId: 'GUEST_002',
+        userId: null,
+        cardType: 'GUEST',
+    });
+} catch (error) {
+    console.error('Error creating guest card:', error.message);
+}
+try {
+    const card = await createCard({
+        cardId: 'GUEST_003',
+        userId: null,
+        cardType: 'GUEST',
+    });
+} catch (error) {
+    console.error('Error creating guest card:', error.message);
+}
+try {
+    const card = await createCard({
+        cardId: 'GUEST_004',
+        userId: null,
+        cardType: 'GUEST',
+    });
+} catch (error) {
+    console.error('Error creating guest card:', error.message);
+}
+try {
+    const card = await createCard({
+        cardId: 'GUEST_005',
+        userId: null,
+        cardType: 'GUEST',
+    });
+} catch (error) {
+    console.error('Error creating guest card:', error.message);
 }
 
 try {
@@ -198,6 +264,7 @@ try {
         userId: 1,
         lockerId: 'esp32_01',
         action: 'BORROW',
+        method: 'RFID_CARD',
     }); 
 } catch (error) {
     console.error('Error creating log:', error.message);
@@ -207,6 +274,7 @@ try {
         userId: 1,
         lockerId: 'esp32_01',
         action: 'RETURN',
+        method: 'MOBILE_APP',
     });
 } catch (error) {
     console.error('Error creating log:', error.message);
@@ -217,6 +285,18 @@ try {
         userId: 1,
         lockerId: 'esp32_01',
         action: 'OPEN',
+        method: 'MOBILE_APP',
+    });
+} catch (error) {
+    console.error('Error creating log:', error.message);
+}
+
+try {
+    const log = await addLog({
+        userId: 3,
+        lockerId: 'esp32_01',
+        action: 'RESET',
+        method: 'ADMIN_SYSTEM',
     });
 } catch (error) {
     console.error('Error creating log:', error.message);

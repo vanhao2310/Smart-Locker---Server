@@ -1,4 +1,5 @@
 import User from "../models/userModel.js";
+import Card from "../models/rfidCardModel.js";
 
 import bcrypt from "bcryptjs";
 
@@ -41,8 +42,21 @@ const createUser = async (userData) => {
 
 const findAllUsers = async () => {
     try {
-        const users = await User.findAll();
-        return users;
+        const users = await User.findAll({
+            include: [{
+                model: Card,
+                as: 'card',
+                required: false, // LEFT JOIN để lấy cả user không có card
+                attributes: ['cardId']
+            }]
+        });
+        // Map lại data để chỉ lấy cardId trực tiếp trong user object
+        return users.map(user => {
+            const userData = user.toJSON();
+            userData.cardId = userData.card ? userData.card.cardId : null;
+            delete userData.card;
+            return userData;
+        });
     } catch (error) {
         throw new Error("Error retrieving users");
     }

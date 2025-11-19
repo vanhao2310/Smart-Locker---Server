@@ -1,4 +1,6 @@
 import Notification from "../models/notificationModel.js";
+import sequelize from "../config/db.js";
+import { findUserById } from "./userService.js";
 
 const getAllNotifications = async () => {
     try {
@@ -9,19 +11,64 @@ const getAllNotifications = async () => {
     }
 }
 
-
 const createNotification = async (notificationData) => {
     try {
         const { title, content, userId, type } = notificationData;
         const newNotification = await Notification.create({
             title: title,
             content: content,
-            userId: userId,
+            userId: userId || null,
             type: type || "INFO",
         });
         return newNotification;
     } catch (error) {
-        throw new Error('Error creating notification');
+        throw new Error('Error creating notification: ' + error.message);
+    }
+}
+
+const createMultipleNotifications = async (notificationData) => {
+    const transaction = await sequelize.transaction();
+    try {
+        const { title, content, userIds, type } = notificationData;
+        
+        // Tạo mảng notifications để bulk create
+        const notificationsData = userIds.map(userId => ({
+            title: title,
+            content: content,
+            userId: userId,
+            type: type || "INFO",
+            isRead: false
+        }));
+        
+        const newNotifications = await Notification.bulkCreate(notificationsData, { transaction });
+        await transaction.commit();
+        return newNotifications;
+    } catch (error) {
+        await transaction.rollback();
+        throw new Error('Error creating multiple notifications: ' + error.message);
+    }
+}
+
+const validateUsersExist = async (userIds) => {
+    try {
+        const users = await Promise.all(
+            userIds.map(userId => findUserById(userId))
+        );
+        
+        const notFoundUsers = [];
+        users.forEach((user, index) => {
+            if (!user) {
+                notFoundUsers.push(userIds[index]);
+            }
+        });
+        
+        if (notFoundUsers.length > 0) {
+            throw new Error(`User(s) with id(s) ${notFoundUsers.join(', ')} not found`);
+        }
+        
+        return true;
+    } catch (error) {
+        throw new Error('Error validating users: ' + error.message);
     }
 }
 
@@ -68,4 +115,4 @@ const crateListNotification = async (notificationsData) => {
 
 
 
-export { getAllNotifications, createNotification, updateNotificationStatus, getNofificationByUserId, getNotificationById };
+export { getAllNotifications, createNotification, createMultipleNotifications, validateUsersExist, updateNotificationStatus, getNofificationByUserId, getNotificationById };

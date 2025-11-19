@@ -1,7 +1,8 @@
-import {findLockerById, getAllLockers, updateLockerBorrow, updateLockerReturn} from '../services/lockerService.js';
+import {findLockerById, getAllLockers, getAllLockersForAdmin, updateLockerBorrow, updateLockerReturn, updateLockerActiveStatus, updateLockerLockStatus, updateLockerLocation, getInactiveLockers, activateMultipleLockers} from '../services/lockerService.js';
 import { findCardByUserId } from '../services/rfidCardService.js';
 import { findUserById } from '../services/userService.js';
 import { sendCmdControl } from '../services/mqttService.js';
+import { addLog } from '../services/logService.js';
 
 //handle borrow request
 const handleBorrowRequest = async (req, res) => {
@@ -17,6 +18,12 @@ const handleBorrowRequest = async (req, res) => {
         }
         if (locker.connection_status !== 'CONNECTED') {
             return res.status(400).json({ message: 'Locker is not connected' });
+        }
+        if (!locker.is_active) {
+            return res.status(400).json({ message: 'Locker is not active' });
+        }
+        if (locker.isLocked) {
+            return res.status(400).json({ message: 'Locker is locked' });
         }
         if (locker.status !== 'FREE') {
             return res.status(400).json({ message: 'Locker is not available' });
@@ -49,8 +56,24 @@ const handleBorrowRequest = async (req, res) => {
             return res.status(400).json({ message: 'User is already using a locker' });
         }
 
-        sendCmdControl(lockerId, JSON.stringify({ cardId: card.cardId, cmd: "borrow" }));
+        // Cập nhật database ngay lập tức
         await updateLockerBorrow(lockerId, user.id);
+        
+        // Thêm log ngay lập tức
+        try {
+            await addLog({
+                userId: user.id,
+                lockerId: lockerId,
+                action: 'BORROW',
+                method: 'MOBILE_APP'
+            });
+        } catch (logError) {
+            console.error('Error creating log:', logError);
+            // Không throw error, chỉ log để không ảnh hưởng đến response
+        }
+
+        // Gửi command đến MQTT server
+        sendCmdControl(lockerId, JSON.stringify({ cardId: card.cardId, cmd: "borrow" }));
 
         return res.status(200).json({ message: 'Locker borrowed successfully' });
     } catch (error) {
@@ -91,8 +114,24 @@ const handleReturnRequest = async (req, res) => {
 
         const card = await findCardByUserId(user.id);
 
-        sendCmdControl(lockerId, JSON.stringify({ cardId: card.cardId, cmd: "return" }));
+        // Cập nhật database ngay lập tức
         await updateLockerReturn(lockerId);
+        
+        // Thêm log ngay lập tức
+        try {
+            await addLog({
+                userId: user.id,
+                lockerId: lockerId,
+                action: 'RETURN',
+                method: 'MOBILE_APP'
+            });
+        } catch (logError) {
+            console.error('Error creating log:', logError);
+            // Không throw error, chỉ log để không ảnh hưởng đến response
+        }
+
+        // Gửi command đến MQTT server
+        sendCmdControl(lockerId, JSON.stringify({ cardId: card.cardId, cmd: "return" }));
 
         return res.status(200).json({ message: 'Locker returned successfully' });
     } catch (error) {
@@ -130,6 +169,21 @@ const handleOpenRequest = async (req, res) => {
             return res.status(403).json({ message: 'User is not authorized to open this locker' });
         }
         const card = await findCardByUserId(user.id);
+        
+        // Thêm log ngay lập tức (mở tủ không cần cập nhật database)
+        try {
+            await addLog({
+                userId: user.id,
+                lockerId: lockerId,
+                action: 'OPEN',
+                method: 'MOBILE_APP'
+            });
+        } catch (logError) {
+            console.error('Error creating log:', logError);
+            // Không throw error, chỉ log để không ảnh hưởng đến response
+        }
+
+        // Gửi command đến MQTT server
         sendCmdControl(lockerId, JSON.stringify({ cardId: card.cardId, cmd: "open" }));
 
         return res.status(200).json({ message: 'Locker opened successfully' });
@@ -158,9 +212,24 @@ const handleResetRequest = async (req, res) => {
             return res.status(400).json({ message: 'Locker is not in use' });
         }
 
-        //send reset command
-        sendCmdControl(lockerId, JSON.stringify({ cardId: "admin", cmd: "reset" }));
+        // Cập nhật database ngay lập tức
         await updateLockerReturn(lockerId);
+        
+        // Thêm log ngay lập tức
+        try {
+            await addLog({
+                userId: req.user.id, // Admin user ID
+                lockerId: lockerId,
+                action: 'RESET',
+                method: 'ADMIN_SYSTEM'
+            });
+        } catch (logError) {
+            console.error('Error creating log:', logError);
+            // Không throw error, chỉ log để không ảnh hưởng đến response
+        }
+
+        // Gửi command đến MQTT server
+        sendCmdControl(lockerId, JSON.stringify({ cardId: "admin", cmd: "reset" }));
 
         return res.status(200).json({ message: 'Locker reset successfully' });
     } catch (error) {
@@ -179,4 +248,146 @@ const handleGetAllLockers = async (req, res) => {
     }
 }
 
-export { handleBorrowRequest, handleReturnRequest, handleOpenRequest, handleGetAllLockers, handleResetRequest };
+const handleGetAllLockersForAdmin = async (req, res) => {
+    try {
+        const lockers = await getAllLockersForAdmin();
+        return res.status(200).json({lockers: lockers});
+    } catch (error) {
+        console.error('Error fetching lockers for admin:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
+const handleUpdateLockerActiveStatus = async (req, res) => {
+    const { lockerId } = req.params;
+    const { isActive } = req.body;
+    
+    if (!lockerId) {
+        return res.status(400).json({ message: 'Locker ID is required' });
+    }
+    
+    if (typeof isActive !== 'boolean') {
+        return res.status(400).json({ message: 'isActive must be a boolean value' });
+    }
+    
+    try {
+        //check locker
+        const locker = await findLockerById(lockerId);
+        if (!locker) {
+            return res.status(404).json({ message: 'Locker not found' });
+        }
+        
+        const updatedLocker = await updateLockerActiveStatus(lockerId, isActive);
+        
+        return res.status(200).json({ 
+            message: `Locker ${isActive ? 'activated' : 'deactivated'} successfully`,
+            locker: updatedLocker
+        });
+    } catch (error) {
+        console.error('Error updating locker active status:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
+const handleUpdateLockerLockStatus = async (req, res) => {
+    const { lockerId } = req.params;
+    const { isLocked } = req.body;
+    
+    if (!lockerId) {
+        return res.status(400).json({ message: 'Locker ID is required' });
+    }
+    
+    if (typeof isLocked !== 'boolean') {
+        return res.status(400).json({ message: 'isLocked must be a boolean value' });
+    }
+    
+    try {
+        //check locker
+        const locker = await findLockerById(lockerId);
+        if (!locker) {
+            return res.status(404).json({ message: 'Locker not found' });
+        }
+        
+        const updatedLocker = await updateLockerLockStatus(lockerId, isLocked);
+        
+        return res.status(200).json({ 
+            message: `Locker ${isLocked ? 'locked' : 'unlocked'} successfully`,
+            locker: updatedLocker
+        });
+    } catch (error) {
+        console.error('Error updating locker lock status:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
+const handleUpdateLockerLocation = async (req, res) => {
+    const { lockerId } = req.params;
+    const { location } = req.body;
+    
+    if (!lockerId) {
+        return res.status(400).json({ message: 'Locker ID is required' });
+    }
+    
+    if (!location || typeof location !== 'string' || location.trim() === '') {
+        return res.status(400).json({ message: 'Location is required and must be a non-empty string' });
+    }
+    
+    try {
+        //check locker
+        const locker = await findLockerById(lockerId);
+        if (!locker) {
+            return res.status(404).json({ message: 'Locker not found' });
+        }
+        
+        const updatedLocker = await updateLockerLocation(lockerId, location.trim());
+        
+        return res.status(200).json({ 
+            message: 'Locker location updated successfully',
+            locker: updatedLocker
+        });
+    } catch (error) {
+        console.error('Error updating locker location:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
+const handleGetInactiveLockers = async (req, res) => {
+    try {
+        const lockers = await getInactiveLockers();
+        return res.status(200).json({ 
+            lockers: lockers,
+            count: lockers.length
+        });
+    } catch (error) {
+        console.error('Error fetching inactive lockers:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+}
+
+const handleActivateMultipleLockers = async (req, res) => {
+    const { lockerIds } = req.body;
+    
+    if (!lockerIds || !Array.isArray(lockerIds) || lockerIds.length === 0) {
+        return res.status(400).json({ message: 'lockerIds is required and must be a non-empty array' });
+    }
+    
+    // Validate all items in array are strings
+    if (!lockerIds.every(id => typeof id === 'string' && id.trim() !== '')) {
+        return res.status(400).json({ message: 'All locker IDs must be non-empty strings' });
+    }
+    
+    try {
+        const result = await activateMultipleLockers(lockerIds);
+        
+        return res.status(200).json({ 
+            message: `Successfully activated ${result.updatedCount} locker(s)`,
+            updatedCount: result.updatedCount,
+            activatedLockers: result.activatedLockers
+        });
+    } catch (error) {
+        console.error('Error activating multiple lockers:', error);
+        return res.status(500).json({ message: error.message || 'Internal server error' });
+    }
+}
+
+export { handleBorrowRequest, handleReturnRequest, handleOpenRequest, handleGetAllLockers, handleGetAllLockersForAdmin, handleResetRequest, handleUpdateLockerActiveStatus, handleUpdateLockerLockStatus, handleUpdateLockerLocation, handleGetInactiveLockers, handleActivateMultipleLockers };

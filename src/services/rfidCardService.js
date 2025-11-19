@@ -1,12 +1,22 @@
 import e from 'express';
 import Card from '../models/rfidCardModel.js';
+import User from '../models/userModel.js';
+import Guest from '../models/guestModel.js';
 
 const createCard = async (cardData) => {
     try {
-        const { cardId, userId } = cardData;
+        const { cardId, userId, cardType } = cardData;
+        // Xác định cardType: nếu có userId thì USER, không có thì GUEST
+        // Nếu cardType được truyền vào thì dùng giá trị đó, nếu không thì tự động xác định
+        let finalCardType = cardType;
+        if (!finalCardType) {
+            finalCardType = userId ? 'USER' : 'GUEST';
+        }
+        
         const newCard = await Card.create({
             cardId: cardId,
-            userId: userId,
+            userId: userId || null,
+            cardType: finalCardType,
             isueDate: new Date(),
             expiryDate: new Date(new Date().setFullYear(new Date().getFullYear() + 4)),
              // 4 year from now
@@ -43,8 +53,46 @@ const findCardByUserId = async (userId) => {
 
 const findAllCards = async () => {
     try {
-        const cards = await Card.findAll();
-        return cards;
+        const cards = await Card.findAll({
+            include: [
+                {
+                    model: User,
+                    as: 'user',
+                    required: false, // LEFT JOIN để lấy cả card không có user (GUEST cards)
+                    attributes: ['id', 'fullName', 'email']
+                },
+                {
+                    model: Guest,
+                    as: 'guest',
+                    required: false, // LEFT JOIN để lấy cả card không có guest (USER cards)
+                    attributes: ['guest_id', 'fullName']
+                }
+            ]
+        });
+        // Map lại data tùy theo cardType
+        return cards.map(card => {
+            const cardData = card.toJSON();
+            
+            // Nếu cardType là USER thì lấy từ bảng user
+            if (cardData.cardType === 'USER' && cardData.user) {
+                cardData.userFullName = cardData.user.fullName;
+                cardData.userEmail = cardData.user.email;
+            } 
+            // Nếu cardType là GUEST thì lấy từ bảng guest
+            else if (cardData.cardType === 'GUEST' && cardData.guest) {
+                cardData.userFullName = cardData.guest.fullName;
+                cardData.userEmail = null; // Guest không có email
+            } 
+            // Nếu không có cả user và guest
+            else {
+                cardData.userFullName = null;
+                cardData.userEmail = null;
+            }
+            
+            delete cardData.user;
+            delete cardData.guest;
+            return cardData;
+        });
     } catch (error) {
         throw new Error('Error retrieving RFID cards');
     }   
@@ -74,5 +122,172 @@ const updateExpiryDateCard = async (cardId, bonusTime) => { //bonustime in days
     }
 }
 
+const getInactiveCards = async () => {
+    try {
+        const cards = await Card.findAll({
+            where: {
+                status: 'INACTIVE'
+            },
+            include: [
+                {
+                    model: User,
+                    as: 'user',
+                    required: false,
+                    attributes: ['id', 'fullName', 'email']
+                },
+                {
+                    model: Guest,
+                    as: 'guest',
+                    required: false,
+                    attributes: ['guest_id', 'fullName']
+                }
+            ]
+        });
+        // Map lại data tùy theo cardType
+        return cards.map(card => {
+            const cardData = card.toJSON();
+            
+            // Nếu cardType là USER thì lấy từ bảng user
+            if (cardData.cardType === 'USER' && cardData.user) {
+                cardData.userFullName = cardData.user.fullName;
+                cardData.userEmail = cardData.user.email;
+            } 
+            // Nếu cardType là GUEST thì lấy từ bảng guest
+            else if (cardData.cardType === 'GUEST' && cardData.guest) {
+                cardData.userFullName = cardData.guest.fullName;
+                cardData.userEmail = null; // Guest không có email
+            } 
+            // Nếu không có cả user và guest
+            else {
+                cardData.userFullName = null;
+                cardData.userEmail = null;
+            }
+            
+            delete cardData.user;
+            delete cardData.guest;
+            return cardData;
+        });
+    } catch (error) {
+        throw new Error('Error retrieving inactive cards');
+    }
+}
 
-export { createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard };
+const activateCard = async (cardId) => {
+    try {
+        const card = await findCardById(cardId);
+        card.status = 'ACTIVE';
+        await card.save();
+        return card;
+    } catch (error) {
+        throw new Error('Error activating card');
+    }
+}
+
+const activateMultipleCards = async (cardIds) => {
+    try {
+        if (!Array.isArray(cardIds) || cardIds.length === 0) {
+            throw new Error('Card IDs array is required and must not be empty');
+        }
+        
+        const result = await Card.update(
+            { status: 'ACTIVE' },
+            {
+                where: {
+                    cardId: cardIds,
+                    status: 'INACTIVE'
+                }
+            }
+        );
+        
+        // Lấy lại danh sách các thẻ đã được kích hoạt
+        const activatedCards = await Card.findAll({
+            where: {
+                cardId: cardIds,
+                status: 'ACTIVE'
+            },
+            include: [
+                {
+                    model: User,
+                    as: 'user',
+                    required: false,
+                    attributes: ['id', 'fullName', 'email']
+                },
+                {
+                    model: Guest,
+                    as: 'guest',
+                    required: false,
+                    attributes: ['guest_id', 'fullName']
+                }
+            ]
+        });
+        
+        // Map lại data tùy theo cardType
+        const mappedCards = activatedCards.map(card => {
+            const cardData = card.toJSON();
+            
+            // Nếu cardType là USER thì lấy từ bảng user
+            if (cardData.cardType === 'USER' && cardData.user) {
+                cardData.userFullName = cardData.user.fullName;
+                cardData.userEmail = cardData.user.email;
+            } 
+            // Nếu cardType là GUEST thì lấy từ bảng guest
+            else if (cardData.cardType === 'GUEST' && cardData.guest) {
+                cardData.userFullName = cardData.guest.fullName;
+                cardData.userEmail = null; // Guest không có email
+            } 
+            // Nếu không có cả user và guest
+            else {
+                cardData.userFullName = null;
+                cardData.userEmail = null;
+            }
+            
+            delete cardData.user;
+            delete cardData.guest;
+            return cardData;
+        });
+        
+        return {
+            updatedCount: result[0],
+            activatedCards: mappedCards
+        };
+    } catch (error) {
+        throw new Error('Error activating multiple cards: ' + error.message);
+    }
+}
+
+const resetGuestCard = async (cardId) => {
+    try {
+        // Kiểm tra card tồn tại
+        const card = await findCardById(cardId);
+        
+        // Kiểm tra card có phải là GUEST card không
+        if (card.cardType !== 'GUEST') {
+            throw new Error('Card is not a GUEST card');
+        }
+        
+        // Tìm guest đang gắn với cardId này
+        const guest = await Guest.findOne({ where: { cardId: cardId } });
+        
+        if (guest) {
+            // Xóa guest đang gắn với thẻ
+            await guest.destroy();
+            return { 
+                message: 'Guest card reset successfully',
+                deletedGuest: {
+                    guest_id: guest.guest_id,
+                    fullName: guest.fullName
+                }
+            };
+        } else {
+            // Thẻ đã trống, không có guest nào gắn với nó
+            return { 
+                message: 'Guest card is already empty',
+                deletedGuest: null
+            };
+        }
+    } catch (error) {
+        throw new Error('Error resetting guest card: ' + error.message);
+    }
+}
+
+export { createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard };

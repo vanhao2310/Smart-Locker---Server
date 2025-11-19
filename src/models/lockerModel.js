@@ -35,6 +35,16 @@ Locker.init(
             defaultValue: null,
             onUpdate: 'CASCADE',
             onDelete: 'SET NULL'
+        },
+        is_active:{
+            type: DataTypes.BOOLEAN,
+            defaultValue: false,
+            allowNull: false,
+        },
+        isLocked: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: false,
+            allowNull: false,
         }
     },
     {

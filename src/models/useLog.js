@@ -32,7 +32,7 @@ const UseLog = sequelize.define(
             onDelete: "CASCADE",
         },
         action: {
-            type: DataTypes.ENUM("OPEN", "BORROW", "RETURN", "UNDEFINE"),
+            type: DataTypes.ENUM("OPEN", "BORROW", "RETURN", "RESET", "UNDEFINE"),
             defaultValue: "UNDEFINE",
             allowNull: false,
         },
