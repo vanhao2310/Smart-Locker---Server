@@ -1,7 +1,7 @@
 import User from '../models/userModel.js';
 import bcrypt from 'bcrypt';
 import generateTokenAndSetCookie from '../utils/helpers/generateTokenAndSetCokie.js';
-import { findAllUsers, changeUserPassword, changeUserBlockStatus, updateUser, createUser, findUserById, findUserByUsername } from '../services/userService.js';
+import { findAllUsers, changeUserPassword, changeUserBlockStatus, updateUser, createUser, findUserById, findUserByUsername, findUserByEmail } from '../services/userService.js';
 
 const getAllUsers = async (req, res) => {
     try {
@@ -51,16 +51,120 @@ const handleChangeUserBlockStatus = async (req, res) => {
 
 const handleUpdateUser = async (req, res) => {
     try {
-        const userId = req.params.userId;
-        const updateData = req.body;
-        const user = await findUserById(userId);
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
+        const userId = parseInt(req.params.userId);
+        
+        // Validate userId
+        if (!userId || isNaN(userId) || userId <= 0) {
+            return res.status(400).json({ 
+                message: 'Validation error',
+                error: 'Invalid user ID' 
+            });
         }
+        
+        // Kiểm tra user tồn tại
+        const existingUser = await findUserById(userId);
+        if (!existingUser) {
+            return res.status(404).json({ 
+                message: 'User not found',
+                error: `User with ID ${userId} does not exist` 
+            });
+        }
+        
+        const { fullName, email, role } = req.body;
+        const updateData = {};
+        const errors = [];
+        
+        // Validation: fullName (optional, chỉ validate nếu có)
+        if (fullName !== undefined) {
+            if (typeof fullName !== 'string' || fullName.trim() === '') {
+                errors.push({
+                    field: 'fullName',
+                    message: 'Full name must be a non-empty string'
+                });
+            } else if (fullName.trim().length < 2) {
+                errors.push({
+                    field: 'fullName',
+                    message: 'Full name must be at least 2 characters long'
+                });
+            } else if (fullName.trim().length > 100) {
+                errors.push({
+                    field: 'fullName',
+                    message: 'Full name must not exceed 100 characters'
+                });
+            } else {
+                updateData.fullName = fullName.trim();
+            }
+        }
+        
+        // Validation: email (optional, chỉ validate nếu có)
+        if (email !== undefined) {
+            if (typeof email !== 'string' || email.trim() === '') {
+                errors.push({
+                    field: 'email',
+                    message: 'Email must be a non-empty string'
+                });
+            } else {
+                // Validate email format
+                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                if (!emailRegex.test(email.trim())) {
+                    errors.push({
+                        field: 'email',
+                        message: 'Email must be a valid email address'
+                    });
+                } else {
+                    // Kiểm tra email đã tồn tại chưa (trừ chính user đang cập nhật)
+                    const userWithEmail = await findUserByEmail(email.trim());
+                    if (userWithEmail && userWithEmail.id !== userId) {
+                        return res.status(400).json({
+                            message: 'Email already exists',
+                            error: 'A user with this email already exists'
+                        });
+                    }
+                    updateData.email = email.trim();
+                }
+            }
+        }
+        
+        // Validation: role (optional, chỉ validate nếu có)
+        if (role !== undefined) {
+            if (!['ADMIN', 'USER'].includes(role)) {
+                errors.push({
+                    field: 'role',
+                    message: 'Role must be either ADMIN or USER'
+                });
+            } else {
+                updateData.role = role;
+            }
+        }
+        
+        // Nếu có lỗi validation, trả về lỗi
+        if (errors.length > 0) {
+            return res.status(400).json({
+                message: 'Validation error',
+                errors: errors
+            });
+        }
+        
+        // Nếu không có trường nào để cập nhật
+        if (Object.keys(updateData).length === 0) {
+            return res.status(400).json({
+                message: 'Validation error',
+                error: 'No valid fields to update'
+            });
+        }
+        
+        // Cập nhật user
         const updatedUser = await updateUser(userId, updateData);
-        res.status(200).json({ user: updatedUser });
+        
+        res.status(200).json({
+            message: 'User updated successfully',
+            user: updatedUser
+        });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ 
+            message: 'Error updating user',
+            error: error.message 
+        });
         console.log('error in handleUpdateUser', error.message);
     }
 }

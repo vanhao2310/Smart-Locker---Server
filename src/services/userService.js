@@ -22,6 +22,15 @@ const findUserByUsername = async (username) => {
     }
 }
 
+const findUserByEmail = async (email) => {
+    try {
+        const user = await User.findOne({ where: { email: email } });
+        return user;
+    } catch (error) {
+        throw new Error("Error finding user by email");
+    }
+}
+
 const createUser = async (userData) => {
     try {
         const { username, password, email, fullName, role} = userData;
@@ -91,15 +100,49 @@ const changeUserBlockStatus = async (userId, isBlock) => {
 const updateUser = async (userId, updateData) => {
     try {
         const user = await findUserById(userId);
+        if (!user) {
+            throw new Error("User not found");
+        }
+        
+        // Chỉ cho phép cập nhật các trường: fullName, email, role
+        // KHÔNG cho phép cập nhật: username, password, cardId, isBlock
+        const allowedFields = ['fullName', 'email', 'role'];
+        const filteredData = {};
+        
         Object.keys(updateData).forEach((key) => {
-            user[key] = updateData[key];
-        });            
+            if (allowedFields.includes(key)) {
+                filteredData[key] = updateData[key];
+            }
+        });
+        
+        // Cập nhật các trường được phép
+        Object.keys(filteredData).forEach((key) => {
+            user[key] = filteredData[key];
+        });
+        
         await user.save();
-        return user;
+        
+        // Lấy lại user với cardId (nếu có)
+        const updatedUser = await User.findByPk(userId, {
+            include: [{
+                model: Card,
+                as: 'card',
+                required: false,
+                attributes: ['cardId']
+            }]
+        });
+        
+        // Flatten cardId vào user object
+        const userData = updatedUser.toJSON();
+        userData.cardId = userData.card ? userData.card.cardId : null;
+        delete userData.card;
+        delete userData.password; // Không trả về password
+        
+        return userData;
     } catch (error) {
-        throw new Error("Error updating user data");
+        throw new Error("Error updating user data: " + error.message);
     }
 };
 
-export {findUserById, findUserByUsername, createUser, findAllUsers, 
+export {findUserById, findUserByUsername, findUserByEmail, createUser, findAllUsers, 
         changeUserPassword, changeUserBlockStatus, updateUser};
