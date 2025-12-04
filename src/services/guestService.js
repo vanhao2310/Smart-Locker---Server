@@ -68,5 +68,15 @@ const findGuestByCardId = async (cardId) => {
     }
 }
 
-export { createGuest, findGuestById, findAllGuests, updateGuestCardId, findGuestByCardId };
+const deleteGuest = async (guestId) => {
+    try {
+        const guest = await findGuestById(guestId);
+        await guest.destroy();
+        return guest;
+    } catch (error) {
+        throw new Error('Error deleting guest');
+    }
+}
+
+export { createGuest, findGuestById, findAllGuests, updateGuestCardId, findGuestByCardId, deleteGuest };
 

@@ -29,15 +29,19 @@ const createCard = async (cardData) => {
 
 const findCardById = async (cardId) => {
     try {
-        const card = await Card.findByPk(cardId);
+        const card = await Card.findOne({ where: { cardId: cardId } });
         if (!card) {
             throw new Error('Card not found');
         }
         return card;
     } catch (error) {
-        throw new Error('Error finding RFID card by ID');
+        // Giữ lại message gốc nếu là "Card not found", nếu không thì throw error mới
+        if (error.message === 'Card not found') {
+            throw error;
+        }
+        throw new Error('Error finding RFID card by ID: ' + error.message);
     }
-} 
+}
 
 const findCardByUserId = async (userId) => {
     try {
@@ -290,4 +294,52 @@ const resetGuestCard = async (cardId) => {
     }
 }
 
-export { createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard };
+const assignCardToUser = async (cardId, userId) => {
+    try {
+        const card = await findCardById(cardId);
+        
+        // Nếu card là GUEST, xóa guest đang gắn với card
+        if (card.cardType === 'GUEST') {
+            const guest = await Guest.findOne({ where: { cardId: cardId } });
+            if (guest) {
+                await guest.destroy();
+            }
+        }
+        
+        // Cập nhật card cho userId và đổi cardType thành USER
+        card.userId = userId;
+        card.cardType = 'USER';
+        card.status = 'ACTIVE';
+        await card.save();
+        
+        return card;
+    } catch (error) {
+        throw new Error('Error assigning card to user: ' + error.message);
+    }
+}
+
+const deleteCard = async (cardId) => {
+    try {
+        const card = await findCardById(cardId);
+        
+        // Nếu card là GUEST type, xóa guest record trước
+        if (card.cardType === 'GUEST') {
+            const guest = await Guest.findOne({ where: { cardId: cardId } });
+            if (guest) {
+                await guest.destroy();
+            }
+        }
+        
+        // Xóa card
+        await card.destroy();
+        
+        return { 
+            message: 'Card deleted successfully',
+            cardId: cardId
+        };
+    } catch (error) {
+        throw new Error('Error deleting card: ' + error.message);
+    }
+}
+
+export { createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard, assignCardToUser, deleteCard };

@@ -15,6 +15,7 @@ const createLocker = async (lockerData) => {
         });
         return newLocker;
     } catch (error) {
+        // console.error('Error creating locker:', error);
         throw new Error('Error creating locker');
     }
 }
@@ -23,7 +24,7 @@ const findLockerById = async (lockerId) => {
     try {
         const locker = await Locker.findByPk(lockerId);
         if (!locker) {
-            throw new Error('Locker not found');
+            return null;
         }
         return locker;
     } catch (error) {

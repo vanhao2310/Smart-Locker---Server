@@ -1,5 +1,6 @@
-import { createGuest, findAllGuests, findGuestById } from '../services/guestService.js';
+import { createGuest, findAllGuests, findGuestById, deleteGuest } from '../services/guestService.js';
 import { sendGuestDataToMQTT } from '../services/mqttService.js';
+import { resetGuestCard } from '../services/rfidCardService.js';
 
 const handleCreateGuest = async (req, res) => {
     try {
@@ -52,5 +53,25 @@ const handleGetGuestById = async (req, res) => {
     }
 }
 
-export { handleCreateGuest, handleGetAllGuests, handleGetGuestById };
+const handleDeleteGuest = async (req, res) => {
+    try {
+        const { guestId } = req.params;
+        const guest = await findGuestById(guestId);
+        if (!guest) {
+            return res.status(404).json({ error: 'Guest not found' });
+        }
+        if (guest.cardId !== null) {
+            await resetGuestCard(guest.cardId);
+        } else {
+            await deleteGuest(guestId);
+        }
+        
+        res.status(200).json({ message: 'Guest deleted successfully', guest: guest });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+        console.log('error in handleDeleteGuest', error.message);
+    }
+}
+
+export { handleCreateGuest, handleGetAllGuests, handleGetGuestById, handleDeleteGuest };
 

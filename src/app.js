@@ -26,6 +26,7 @@ import guestRoute from './routes/guestRoute.js';
 // Import models to set up associations
 import Card from './models/rfidCardModel.js';
 import Guest from './models/guestModel.js';
+import RegisterCard from './models/registerCardModel.js';
 
 import { ENUM } from 'sequelize';
 
@@ -112,6 +113,16 @@ try {
         email: 'admin@hust.edu.vn',
         fullName: 'Administrator',
         role: 'ADMIN',
+    });
+} catch (error) {
+    console.error('Error creating user:', error.message);
+}
+try {
+    const user = await createUser({
+        username: 'nguyenvana',
+        password: '123456', // Password mặc định, có thể thay đổi sau
+        email: 'a.nguyenvan@hust.edu.vn',
+        fullName: 'Nguyễn Văn A',
     });
 } catch (error) {
     console.error('Error creating user:', error.message);

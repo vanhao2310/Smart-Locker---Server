@@ -1,5 +1,7 @@
 import Card from '../models/rfidCardModel.js'
-import {createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard} from '../services/rfidCardService.js'
+import {createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard, deleteCard} from '../services/rfidCardService.js'
+import {createRegisterRequest, getAllRegisterRequests, getRegisterRequestById, updateRegisterStatus, cancelRegisterRequest} from '../services/registerCardService.js'
+import mqttClient from '../config/mqtt.js'
 
 const handleGetAllCards = async (req, res) => {
     try {
@@ -126,4 +128,128 @@ const handleResetGuestCard = async (req, res) => {
     }
 }
 
-export { handleGetAllCards, handleUpdateCardStatus, handleUpdateExpiryDateCard, handleGetInactiveCards, handleActivateCard, handleActivateMultipleCards, handleResetGuestCard };
+// API yêu cầu mở thẻ cho phép người dùng gửi yêu cầu mở thẻ
+const handleRequestCard = async (req, res) => {
+    try {
+        const userId = req.user.id; // Lấy user_id từ token đã được xác thực
+        
+        // Kiểm tra xem người dùng đã có thẻ USER chưa
+        const card = await Card.findOne({ where: { userId: userId, cardType: 'USER' } });
+        if (card) {
+            // Người dùng đã có thẻ USER, không được yêu cầu mở thẻ nữa
+            return res.status(400).json({ message: 'User already has a card' });
+        }
+        
+        const newRequest = await createRegisterRequest(userId);
+        
+        res.status(201).json({ 
+            message: 'Card registration request created successfully',
+            request: newRequest
+        });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+        console.log('error in handleRequestCard', error.message);
+    }
+}
+
+// API lấy danh sách các yêu cầu của người dùng (dành cho admin)
+const handleGetAllRegisterRequests = async (req, res) => {
+    try {
+        const requests = await getAllRegisterRequests();
+        
+        res.status(200).json({ 
+            requests: requests
+        });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+        console.log('error in handleGetAllRegisterRequests', error.message);
+    }
+}
+
+// API xử lý mở thẻ cho người dùng (dành cho admin)
+const handleProcessCardRequest = async (req, res) => {
+    try {
+        const { request_id } = req.body;
+        
+        if (!request_id) {
+            return res.status(400).json({ message: 'request_id is required' });
+        }
+        
+        // Lấy thông tin request
+        const request = await getRegisterRequestById(request_id);
+        
+        // Cập nhật trạng thái thành PENDING
+        const updatedRequest = await updateRegisterStatus(request_id, 'PENDING');
+        
+        // Gửi message lên MQTT server với topic card/register
+        const mqttMessage = JSON.stringify({
+            requestId: updatedRequest.request_id,
+            userId: updatedRequest.user_id
+        });
+        
+        mqttClient.publish('card/register', mqttMessage);
+        console.log('Published card registration request to MQTT:', mqttMessage);
+        
+        res.status(200).json({ 
+            message: 'Card registration request processed successfully',
+            request: updatedRequest
+        });
+    } catch (error) {
+        if (error.message.includes('not found')) {
+            return res.status(404).json({ error: error.message });
+        }
+        res.status(500).json({ error: error.message });
+        console.log('error in handleProcessCardRequest', error.message);
+    }
+}
+
+// API hủy yêu cầu mở thẻ cho người dùng
+const handleCancelRegisterRequest = async (req, res) => {
+    try {
+        const { request_id } = req.body;
+        const userId = req.user.id; // Lấy user_id từ token đã được xác thực
+        
+        if (!request_id) {
+            return res.status(400).json({ message: 'request_id is required' });
+        }
+        
+        const result = await cancelRegisterRequest(request_id, userId);
+        
+        res.status(200).json(result);
+    } catch (error) {
+        if (error.message.includes('not found')) {
+            return res.status(404).json({ error: error.message });
+        }
+        if (error.message.includes('permission')) {
+            return res.status(403).json({ error: error.message });
+        }
+        if (error.message.includes('Cannot cancel')) {
+            return res.status(400).json({ error: error.message });
+        }
+        res.status(500).json({ error: error.message });
+        console.log('error in handleCancelRegisterRequest', error.message);
+    }
+}
+
+// API xóa thẻ (dành cho admin)
+const handleDeleteCard = async (req, res) => {
+    try {
+        const { cardId } = req.params;
+        
+        if (!cardId) {
+            return res.status(400).json({ message: 'cardId is required' });
+        }
+        
+        const result = await deleteCard(cardId);
+        
+        res.status(200).json(result);
+    } catch (error) {
+        if (error.message.includes('not found')) {
+            return res.status(404).json({ error: error.message });
+        }
+        res.status(500).json({ error: error.message });
+        console.log('error in handleDeleteCard', error.message);
+    }
+}
+
+export { handleGetAllCards, handleUpdateCardStatus, handleUpdateExpiryDateCard, handleGetInactiveCards, handleActivateCard, handleActivateMultipleCards, handleResetGuestCard, handleRequestCard, handleGetAllRegisterRequests, handleProcessCardRequest, handleCancelRegisterRequest, handleDeleteCard };
