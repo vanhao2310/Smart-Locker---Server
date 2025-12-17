@@ -39,20 +39,31 @@ const handleBorrowRequest = async (req, res) => {
             return res.status(403).json({ message: 'User is blocked' });
         }
         
-        //check card
-        const card = await findCardByUserId(user.id);
-        const currentDate = new Date();
-        if (currentDate > card.expiryDate) {
-            return res.status(400).json({ message: 'Card is expired' });
-        }
-        // Kiểm tra thẻ đã được admin kích hoạt chưa
-        if (card.status !== 'ACTIVE') {
-            return res.status(400).json({ message: 'Card is not active' });
-        }
-        
-        // Kiểm tra user có tự khóa thẻ không
-        if (card.isLocked) {
-            return res.status(400).json({ message: 'Card is locked by user' });
+        //check card (optional - allow users without cards)
+        let card = null;
+        let cardId = null;
+        try {
+            card = await findCardByUserId(user.id);
+            if (card) {
+                const currentDate = new Date();
+                if (currentDate > card.expiryDate) {
+                    return res.status(400).json({ message: 'Card is expired' });
+                }
+                // Kiểm tra thẻ đã được admin kích hoạt chưa
+                if (card.status !== 'ACTIVE') {
+                    return res.status(400).json({ message: 'Card is not active' });
+                }
+                
+                // Kiểm tra user có tự khóa thẻ không
+                if (card.isLocked) {
+                    return res.status(400).json({ message: 'Card is locked by user' });
+                }
+                cardId = card.cardId;
+            }
+        } catch (error) {
+            // User doesn't have a card yet - allow the request
+            card = null;
+            cardId = null;
         }
 
         //chi duoc muon 1 tu
@@ -80,8 +91,8 @@ const handleBorrowRequest = async (req, res) => {
             // Không throw error, chỉ log để không ảnh hưởng đến response
         }
 
-        // Gửi command đến MQTT server
-        sendCmdControl(lockerId, JSON.stringify({ cardId: card.cardId, cmd: "borrow" }));
+        // Gửi command đến MQTT server (nếu không có card, gửi "USERNOCARD")
+        sendCmdControl(lockerId, JSON.stringify({ cardId: cardId || "USERNOCARD", cmd: "borrow" }));
 
         return res.status(200).json({ message: 'Locker borrowed successfully' });
     } catch (error) {
@@ -120,7 +131,19 @@ const handleReturnRequest = async (req, res) => {
             return res.status(403).json({ message: 'User is not authorized to return this locker' });
         }
 
-        const card = await findCardByUserId(user.id);
+        //check card (optional - allow users without cards)
+        let card = null;
+        let cardId = null;
+        try {
+            card = await findCardByUserId(user.id);
+            if (card) {
+                cardId = card.cardId;
+            }
+        } catch (error) {
+            // User doesn't have a card yet - allow the request
+            card = null;
+            cardId = null;
+        }
 
         // Cập nhật database ngay lập tức
         await updateLockerReturn(lockerId);
@@ -140,8 +163,8 @@ const handleReturnRequest = async (req, res) => {
             // Không throw error, chỉ log để không ảnh hưởng đến response
         }
 
-        // Gửi command đến MQTT server
-        sendCmdControl(lockerId, JSON.stringify({ cardId: card.cardId, cmd: "return" }));
+        // Gửi command đến MQTT server (nếu không có card, gửi "USERNOCARD")
+        sendCmdControl(lockerId, JSON.stringify({ cardId: cardId || "USERNOCARD", cmd: "return" }));
 
         return res.status(200).json({ message: 'Locker returned successfully' });
     } catch (error) {
@@ -178,7 +201,20 @@ const handleOpenRequest = async (req, res) => {
         if (locker.user_use !== user.id) {
             return res.status(403).json({ message: 'User is not authorized to open this locker' });
         }
-        const card = await findCardByUserId(user.id);
+        
+        //check card (optional - allow users without cards)
+        let card = null;
+        let cardId = null;
+        try {
+            card = await findCardByUserId(user.id);
+            if (card) {
+                cardId = card.cardId;
+            }
+        } catch (error) {
+            // User doesn't have a card yet - allow the request
+            card = null;
+            cardId = null;
+        }
         
         // Thêm log ngay lập tức với status PENDING (mở tủ không cần cập nhật database)
         try {
@@ -195,8 +231,8 @@ const handleOpenRequest = async (req, res) => {
             // Không throw error, chỉ log để không ảnh hưởng đến response
         }
 
-        // Gửi command đến MQTT server
-        sendCmdControl(lockerId, JSON.stringify({ cardId: card.cardId, cmd: "open" }));
+        // Gửi command đến MQTT server (nếu không có card, gửi "USERNOCARD")
+        sendCmdControl(lockerId, JSON.stringify({ cardId: cardId || "USERNOCARD", cmd: "open" }));
 
         return res.status(200).json({ message: 'Locker opened successfully' });
     } catch (error) {

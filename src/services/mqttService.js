@@ -159,27 +159,45 @@ function handleReturnRequest(cardId, personalData, lockerId) {
 
 async function handleLogRequest(cardId, lockerId, action) {
     try {
-        const card = await findCardById(cardId);
         const locker = await findLockerById(lockerId);
+        if (!locker) {
+            console.error('Locker not found:', lockerId);
+            return;
+        }
+        
         console.log(
-            'Card ID:', cardId,
+            'Card ID:', cardId || '(empty)',
             'Locker ID:', lockerId,
             'Action:', action.toString().toUpperCase()
         )
         
-        // Xác định userType từ cardType
+        // Xác định userType và userId
         let userType = 'UNDEFINE';
         let userId = null;
         
-        if (card.cardType === 'USER') {
+        // Nếu cardId rỗng, null hoặc "USERNOCARD", lấy userId từ locker (user chưa có thẻ)
+        if (!cardId || cardId.trim() === '' || cardId === 'USERNOCARD') {
             userType = 'USER';
-            userId = card.userId;
-        } else if (card.cardType === 'GUEST') {
-            userType = 'GUEST';
-            // Với GUEST, có thể lấy guest_id nếu cần
-            const guest = await findGuestByCardId(cardId);
-            if (guest) {
-                userId = guest.guest_id; // Hoặc có thể để null
+            userId = locker.user_use; // Lấy userId từ locker đang được sử dụng
+        } else {
+            // Có cardId, tìm card để xác định userType và userId
+            try {
+                const card = await findCardById(cardId);
+                if (card.cardType === 'USER') {
+                    userType = 'USER';
+                    userId = card.userId;
+                } else if (card.cardType === 'GUEST') {
+                    userType = 'GUEST';
+                    // Với GUEST, có thể lấy guest_id nếu cần
+                    const guest = await findGuestByCardId(cardId);
+                    if (guest) {
+                        userId = guest.guest_id; // Hoặc có thể để null
+                    }
+                }
+            } catch (cardError) {
+                // Card không tìm thấy, lấy userId từ locker
+                userType = 'USER';
+                userId = locker.user_use;
             }
         }
         
