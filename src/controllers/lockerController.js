@@ -45,8 +45,14 @@ const handleBorrowRequest = async (req, res) => {
         if (currentDate > card.expiryDate) {
             return res.status(400).json({ message: 'Card is expired' });
         }
+        // Kiểm tra thẻ đã được admin kích hoạt chưa
         if (card.status !== 'ACTIVE') {
             return res.status(400).json({ message: 'Card is not active' });
+        }
+        
+        // Kiểm tra user có tự khóa thẻ không
+        if (card.isLocked) {
+            return res.status(400).json({ message: 'Card is locked by user' });
         }
 
         //chi duoc muon 1 tu
@@ -59,13 +65,15 @@ const handleBorrowRequest = async (req, res) => {
         // Cập nhật database ngay lập tức
         await updateLockerBorrow(lockerId, user.id);
         
-        // Thêm log ngay lập tức
+        // Thêm log ngay lập tức với status PENDING
         try {
             await addLog({
                 userId: user.id,
+                userType: 'USER',
                 lockerId: lockerId,
                 action: 'BORROW',
-                method: 'MOBILE_APP'
+                method: 'MOBILE_APP',
+                status: 'PENDING'
             });
         } catch (logError) {
             console.error('Error creating log:', logError);
@@ -117,13 +125,15 @@ const handleReturnRequest = async (req, res) => {
         // Cập nhật database ngay lập tức
         await updateLockerReturn(lockerId);
         
-        // Thêm log ngay lập tức
+        // Thêm log ngay lập tức với status PENDING
         try {
             await addLog({
                 userId: user.id,
+                userType: 'USER',
                 lockerId: lockerId,
                 action: 'RETURN',
-                method: 'MOBILE_APP'
+                method: 'MOBILE_APP',
+                status: 'PENDING'
             });
         } catch (logError) {
             console.error('Error creating log:', logError);
@@ -170,13 +180,15 @@ const handleOpenRequest = async (req, res) => {
         }
         const card = await findCardByUserId(user.id);
         
-        // Thêm log ngay lập tức (mở tủ không cần cập nhật database)
+        // Thêm log ngay lập tức với status PENDING (mở tủ không cần cập nhật database)
         try {
             await addLog({
                 userId: user.id,
+                userType: 'USER',
                 lockerId: lockerId,
                 action: 'OPEN',
-                method: 'MOBILE_APP'
+                method: 'MOBILE_APP',
+                status: 'PENDING'
             });
         } catch (logError) {
             console.error('Error creating log:', logError);
@@ -215,13 +227,15 @@ const handleResetRequest = async (req, res) => {
         // Cập nhật database ngay lập tức
         await updateLockerReturn(lockerId);
         
-        // Thêm log ngay lập tức
+        // Thêm log ngay lập tức với status SUCCESS (reset từ admin không cần chờ thiết bị)
         try {
             await addLog({
                 userId: req.user.id, // Admin user ID
+                userType: 'USER',
                 lockerId: lockerId,
                 action: 'RESET',
-                method: 'ADMIN_SYSTEM'
+                method: 'ADMIN_SYSTEM',
+                status: 'SUCCESS'
             });
         } catch (logError) {
             console.error('Error creating log:', logError);

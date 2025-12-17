@@ -11,6 +11,8 @@ const createGuest = async (guestData) => {
         const hashInput = `${fullName}_${created_at.toISOString()}_${secretKey}`;
         const hashData = crypto.createHash('sha256').update(hashInput).digest('hex');
         
+        console.log('hashData', hashData);
+
         const newGuest = await Guest.create({
             fullName: fullName,
             cardId: null,
@@ -24,10 +26,14 @@ const createGuest = async (guestData) => {
     }
 }
 
-const findGuestById = async (guestId) => {
+const findGuestById = async (guestId, includeDeleted = false) => {
     try {
         const guest = await Guest.findByPk(guestId);
         if (!guest) {
+            throw new Error('Guest not found');
+        }
+        // Nếu không bao gồm deleted và guest đã bị xóa, throw error
+        if (!includeDeleted && guest.isDelete) {
             throw new Error('Guest not found');
         }
         return guest;
@@ -36,9 +42,11 @@ const findGuestById = async (guestId) => {
     }
 }
 
-const findAllGuests = async () => {
+const findAllGuests = async (includeDeleted = false) => {
     try {
+        const whereClause = includeDeleted ? {} : { isDelete: false };
         const guests = await Guest.findAll({
+            where: whereClause,
             order: [['created_at', 'DESC']]
         });
         return guests;
@@ -61,7 +69,12 @@ const updateGuestCardId = async (guestId, cardId) => {
 
 const findGuestByCardId = async (cardId) => {
     try {
-        const guest = await Guest.findOne({ where: { cardId: cardId } });
+        const guest = await Guest.findOne({ 
+            where: { 
+                cardId: cardId,
+                isDelete: false // Chỉ tìm guest chưa bị xóa
+            } 
+        });
         return guest;
     } catch (error) {
         throw new Error('Error finding guest by card ID');
@@ -71,7 +84,10 @@ const findGuestByCardId = async (cardId) => {
 const deleteGuest = async (guestId) => {
     try {
         const guest = await findGuestById(guestId);
-        await guest.destroy();
+        // Soft delete: đánh dấu isDelete = true thay vì xóa record
+        guest.isDelete = true;
+        guest.cardId = null; // Reset cardId khi xóa
+        await guest.save();
         return guest;
     } catch (error) {
         throw new Error('Error deleting guest');

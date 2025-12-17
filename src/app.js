@@ -273,6 +273,7 @@ try {
 try {
     const log = await addLog({
         userId: 1,
+        userType: 'USER',
         lockerId: 'esp32_01',
         action: 'BORROW',
         method: 'RFID_CARD',
@@ -283,6 +284,7 @@ try {
 try {
     const log = await addLog({
         userId: 1,
+        userType: 'USER',
         lockerId: 'esp32_01',
         action: 'RETURN',
         method: 'MOBILE_APP',
@@ -294,6 +296,7 @@ try {
 try {
     const log = await addLog({
         userId: 1,
+        userType: 'USER',
         lockerId: 'esp32_01',
         action: 'OPEN',
         method: 'MOBILE_APP',
@@ -305,6 +308,7 @@ try {
 try {
     const log = await addLog({
         userId: 3,
+        userType: 'USER',
         lockerId: 'esp32_01',
         action: 'RESET',
         method: 'ADMIN_SYSTEM',

@@ -1,10 +1,11 @@
 import mqttClient from '../config/mqtt.js';
+import crypto from 'crypto';
 
 import { findCardById, createCard, resetGuestCard, assignCardToUser } from './rfidCardService.js';
-import {addLog} from './logService.js';
+import {addLog, findPendingLog, updateLogStatus} from './logService.js';
 import { findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus, createLocker} from './lockerService.js';
 import { findUserById } from './userService.js';
-import { updateGuestCardId, findGuestById } from './guestService.js';
+import { updateGuestCardId, findGuestById, findGuestByCardId } from './guestService.js';
 import { getRegisterRequestById, updateRegisterStatus } from './registerCardService.js';
 import handle from 'mqtt/lib/handlers/index';
 
@@ -94,12 +95,12 @@ mqttClient.on('message', async (topic, message) => {
     const data = JSON.parse(message.toString());
     console.log('Data received:', data);
     if (topic === borrowTopic) {
-        const { cardId, lockerId } = data;
-        handleBorrowRequest(cardId, lockerId);
+        const { cardId, personalData, lockerId } = data;
+        handleBorrowRequest(cardId, personalData, lockerId);
     }
     else if (topic === returnTopic) {
-        const { cardId, lockerId } = data;
-        handleReturnRequest(cardId, lockerId);
+        const { cardId, personalData, lockerId } = data;
+        handleReturnRequest(cardId, personalData, lockerId);
     }
     else if (topic === openTopic) {
         const { lockerId } = data;
@@ -127,8 +128,8 @@ mqttClient.on('message', async (topic, message) => {
     }
 });
 
-function handleBorrowRequest(cardId, lockerId) {
-    checkBorrow(cardId, lockerId)
+function handleBorrowRequest(cardId, personalData, lockerId) {
+    checkBorrow(cardId, personalData, lockerId)
         .then((isValid) => {
             if (isValid) {
                 mqttClient.publish(borrowTopic + lockerId, JSON.stringify({ cardId: cardId, cmd: "accept" }));
@@ -141,8 +142,8 @@ function handleBorrowRequest(cardId, lockerId) {
         });
 }
 
-function handleReturnRequest(cardId, lockerId) {
-    checkReturn(cardId, lockerId)
+function handleReturnRequest(cardId, personalData, lockerId) {
+    checkReturn(cardId, personalData, lockerId)
         .then((isValid) => {
             if (isValid) {
                 mqttClient.publish(returnTopic + lockerId, JSON.stringify({ cardId: cardId, cmd: "accept" }));
@@ -155,6 +156,7 @@ function handleReturnRequest(cardId, lockerId) {
         });
 }
 
+
 async function handleLogRequest(cardId, lockerId, action) {
     try {
         const card = await findCardById(cardId);
@@ -164,11 +166,42 @@ async function handleLogRequest(cardId, lockerId, action) {
             'Locker ID:', lockerId,
             'Action:', action.toString().toUpperCase()
         )
-        addLog({
-            userId: card.userId,
-            lockerId: lockerId,
-            action: action.toString().toUpperCase(),
-        })
+        
+        // Xác định userType từ cardType
+        let userType = 'UNDEFINE';
+        let userId = null;
+        
+        if (card.cardType === 'USER') {
+            userType = 'USER';
+            userId = card.userId;
+        } else if (card.cardType === 'GUEST') {
+            userType = 'GUEST';
+            // Với GUEST, có thể lấy guest_id nếu cần
+            const guest = await findGuestByCardId(cardId);
+            if (guest) {
+                userId = guest.guest_id; // Hoặc có thể để null
+            }
+        }
+        
+        // Tìm log PENDING từ mobile app để update thành SUCCESS
+        const actionUpper = action.toString().toUpperCase();
+        const pendingLog = await findPendingLog(userId, userType, lockerId, actionUpper, 'MOBILE_APP');
+        
+        if (pendingLog) {
+            // Nếu tìm thấy log PENDING, update thành SUCCESS
+            await updateLogStatus(pendingLog.id, 'SUCCESS');
+            console.log(`Updated log ${pendingLog.id} from PENDING to SUCCESS`);
+        } else {
+            // Nếu không tìm thấy log PENDING (ví dụ: action từ RFID card trực tiếp), tạo log mới với status SUCCESS
+            await addLog({
+                userId: userId,
+                userType: userType,
+                lockerId: lockerId,
+                action: actionUpper,
+                method: 'RFID_CARD',
+                status: 'SUCCESS'
+            });
+        }
     } catch (error) {
         console.error('Error finding locker on handle Log request:', error);
     }
@@ -206,89 +239,265 @@ async function handleUpdateConnectionStatus(lockerId, status) {
     }
 }
 
-async function checkBorrow(cardId, lockerId) {
-    var userId;
+async function checkBorrow(cardId, personalData, lockerId) {
     try {
+        // Tìm card
         const card = await findCardById(cardId);
-        if (card) {
-            userId = card.userId;
-            const currentDate = new Date();
-            if (currentDate > card.expiryDate) {
-                return false; // Card is expired
-            }
-            if (card.status !== 'ACTIVE') {
-                return false; // Card is not active
-            }
-
-        } else {
+        if (!card) {
+            console.error('Card not found:', cardId);
             return false;
         }
-    } catch (error) {
-        console.error('Error finding card:', error);
-        return false;
-    }
-    
-    try {
-        const user = await findUserById(userId);
-        if (user) {
-            if (user.isBlock)
+
+        // Kiểm tra thẻ hết hạn chưa (cho cả user và guest)
+        const currentDate = new Date();
+        if (currentDate > card.expiryDate) {
+            console.error('Card is expired:', cardId);
+            return false;
+        }
+
+        // Kiểm tra thẻ đã được admin kích hoạt chưa (status = ACTIVE)
+        if (card.status !== 'ACTIVE') {
+            console.error('Card is not active (admin):', cardId);
+            return false;
+        }
+        
+        // Kiểm tra user có tự khóa thẻ không (isLocked = false)
+        if (card.isLocked) {
+            console.error('Card is locked by user:', cardId);
+            return false;
+        }
+
+        // Xử lý theo cardType
+        if (card.cardType === 'GUEST') {
+            // Nếu là thẻ GUEST, kiểm tra guest và personalData
+            if (!personalData) {
+                console.error('PersonalData is required for GUEST card:', cardId);
                 return false;
+            }
+
+            // Tìm guest gắn với cardId
+            const guest = await findGuestByCardId(cardId);
+            if (!guest) {
+                console.error('Guest not found for card:', cardId);
+                return false;
+            }
+
+            // Kiểm tra guest status
+            if (guest.status !== 'ACTIVE') {
+                console.error('Guest is not active:', guest.guest_id);
+                return false;
+            }
+
+            // Kiểm tra personalData (hash) với hashData trong database
+            // Tạo lại hash từ (fullName, created_at, secret_key) để đối chiếu
+            const secretKey = process.env.GUEST_SECRET_KEY || 'default_secret_key';
+            const hashInput = `${guest.fullName}_${guest.created_at.toISOString()}_${secretKey}`;
+            const expectedHash = crypto.createHash('sha256').update(hashInput).digest('hex');
+
+            if (personalData !== expectedHash && personalData !== guest.hashData) {
+                console.error('PersonalData hash mismatch for guest:', guest.guest_id);
+                return false;
+            }
+
+            // Kiểm tra locker
+            const locker = await findLockerById(lockerId);
+            if (!locker || locker.status !== 'FREE') {
+                console.error('Locker not available:', lockerId);
+                return false;
+            }
+
+            // Cập nhật locker với guest (user_use = null cho guest)
+            await updateLockerBorrow(lockerId, null);
+            
+            // // Thêm log
+            // try {
+            //     await addLog({
+            //         userId: guest.guest_id, // Lưu guest_id vào userId field
+            //         userType: 'GUEST',
+            //         lockerId: lockerId,
+            //         action: 'BORROW',
+            //         method: 'RFID_CARD'
+            //     });
+            // } catch (logError) {
+            //     console.error('Error creating log:', logError);
+            // }
+            
+            return true;
+
+        } else if (card.cardType === 'USER') {
+            // Nếu là thẻ USER, kiểm tra user
+            const userId = card.userId;
+            if (!userId) {
+                console.error('Card has no userId:', cardId);
+                return false;
+            }
+
+            const user = await findUserById(userId);
+            if (!user) {
+                console.error('User not found:', userId);
+                return false;
+            }
+
+            if (user.isBlock) {
+                console.error('User is blocked:', userId);
+                return false;
+            }
+
+            // Kiểm tra locker
+            const locker = await findLockerById(lockerId);
+            if (!locker || locker.status !== 'FREE') {
+                console.error('Locker not available:', lockerId);
+                return false;
+            }
+
+            // Cập nhật locker
+            await updateLockerBorrow(lockerId, userId);
+            
+            // // Thêm log
+            // try {
+            //     await addLog({
+            //         userId: userId,
+            //         userType: 'USER',
+            //         lockerId: lockerId,
+            //         action: 'BORROW',
+            //         method: 'RFID_CARD'
+            //     });
+            // } catch (logError) {
+            //     console.error('Error creating log:', logError);
+            // }
+            
+            return true;
         } else {
+            console.error('Unknown card type:', card.cardType);
             return false;
         }
+
     } catch (error) {
-        console.error('Error finding user:', error);
+        console.error('Error in checkBorrow:', error);
         return false;
     }
-
-    try {
-        const locker = await findLockerById(lockerId);
-        if (!locker || locker.status !== 'FREE') {
-            return false;
-        }
-    } catch (error) {
-        console.error('Error finding locker:', error);
-        return false;
-    }
-
-    try {
-        await updateLockerBorrow(lockerId, userId);
-    } catch (error) {
-        console.error('Error updating locker borrow status:', error);
-    }
-    return true;
 }
 
 
-async function checkReturn(cardId, lockerId) {
-    var userId;
+async function checkReturn(cardId, personalData, lockerId) {
     try {
+        // Tìm card
         const card = await findCardById(cardId);
-        if (card) {
-            userId = card.userId;
-        } else {
+        if (!card) {
+            console.error('Card not found:', cardId);
             return false;
         }
-    } catch (error) {
-        console.error('Error finding card:', error);
-        return false;
-    }
 
-    try {
-        const locker = await findLockerById(lockerId);
-        if (!locker || locker.user_use !== userId)
+        // Kiểm tra thẻ hết hạn chưa (cho cả user và guest)
+        const currentDate = new Date();
+        if (currentDate > card.expiryDate) {
+            console.error('Card is expired:', cardId);
             return false;
+        }
+
+        // Kiểm tra thẻ đã được admin kích hoạt chưa (status = ACTIVE)
+        if (card.status !== 'ACTIVE') {
+            console.error('Card is not active (admin):', cardId);
+            return false;
+        }
+        
+        // Kiểm tra user có tự khóa thẻ không (isLocked = false)
+        if (card.isLocked) {
+            console.error('Card is locked by user:', cardId);
+            return false;
+        }
+
+        // Xử lý theo cardType
+        if (card.cardType === 'GUEST') {
+            // Nếu là thẻ GUEST, kiểm tra guest và personalData
+            if (!personalData) {
+                console.error('PersonalData is required for GUEST card:', cardId);
+                return false;
+            }
+
+            // Tìm guest gắn với cardId
+            const guest = await findGuestByCardId(cardId);
+            if (!guest) {
+                console.error('Guest not found for card:', cardId);
+                return false;
+            }
+
+            // Kiểm tra personalData (hash) với hashData trong database
+            const secretKey = process.env.GUEST_SECRET_KEY || 'default_secret_key';
+            const hashInput = `${guest.fullName}_${guest.created_at.toISOString()}_${secretKey}`;
+            const expectedHash = crypto.createHash('sha256').update(hashInput).digest('hex');
+
+            if (personalData !== expectedHash && personalData !== guest.hashData) {
+                console.error('PersonalData hash mismatch for guest:', guest.guest_id);
+                return false;
+            }
+
+            // Kiểm tra locker - với guest, có thể kiểm tra locker đang được sử dụng
+            const locker = await findLockerById(lockerId);
+            if (!locker || locker.status !== 'IN_USE') {
+                console.error('Locker is not in use:', lockerId);
+                return false;
+            }
+
+            // Trả tủ
+            await updateLockerReturn(lockerId);
+            
+            // // Thêm log
+            // try {
+            //     await addLog({
+            //         userId: guest.guest_id,
+            //         userType: 'GUEST',
+            //         lockerId: lockerId,
+            //         action: 'RETURN',
+            //         method: 'RFID_CARD'
+            //     });
+            // } catch (logError) {
+            //     console.error('Error creating log:', logError);
+            // }
+            
+            return true;
+
+        } else if (card.cardType === 'USER') {
+            // Nếu là thẻ USER, kiểm tra user
+            const userId = card.userId;
+            if (!userId) {
+                console.error('Card has no userId:', cardId);
+                return false;
+            }
+
+            // Kiểm tra locker - phải đang được user này sử dụng
+            const locker = await findLockerById(lockerId);
+            if (!locker || locker.user_use !== userId || locker.status !== 'IN_USE') {
+                console.error('Locker is not in use by this user:', lockerId, userId);
+                return false;
+            }
+
+            // Trả tủ
+            await updateLockerReturn(lockerId);
+            
+            // // Thêm log
+            // try {
+            //     await addLog({
+            //         userId: userId,
+            //         userType: 'USER',
+            //         lockerId: lockerId,
+            //         action: 'RETURN',
+            //         method: 'RFID_CARD'
+            //     });
+            // } catch (logError) {
+            //     console.error('Error creating log:', logError);
+            // }
+            
+            return true;
+        } else {
+            console.error('Unknown card type:', card.cardType);
+            return false;
+        }
+
     } catch (error) {
-        console.error('Error finding locker:', error);
+        console.error('Error in checkReturn:', error);
         return false;
     }
-
-    try {
-        await updateLockerReturn(lockerId);
-    } catch (error) {
-        console.error('Error updating locker borrow status:', error);
-    }
-    return true;
 }
 
 

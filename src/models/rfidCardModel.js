@@ -39,6 +39,11 @@ Card.init(
             defaultValue: "GUEST",
             allowNull: false,
         },
+        isLocked: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: false,
+            allowNull: false,
+        },
     },
     {
         sequelize,

@@ -1,9 +1,11 @@
 import express from 'express';
-import { handleGetAllCards, handleUpdateCardStatus, handleUpdateExpiryDateCard, handleGetInactiveCards, handleActivateCard, handleActivateMultipleCards, handleResetGuestCard, handleRequestCard, handleGetAllRegisterRequests, handleProcessCardRequest, handleCancelRegisterRequest, handleDeleteCard } from '../controllers/rfidCardController.js'
+import { handleGetAllCards, handleUpdateCardStatus, handleUpdateExpiryDateCard, handleGetInactiveCards, handleActivateCard, handleActivateMultipleCards, handleResetGuestCard, handleRequestCard, handleGetAllRegisterRequests, handleProcessCardRequest, handleCancelRegisterRequest, handleDeleteCard, handleGetMyCard, handleToggleCardLock } from '../controllers/rfidCardController.js'
 import { protectRoute, isAdmin } from '../middleware/protectRoute.js';
 
 const router = express.Router();
 
+router.get('/my-card', protectRoute, handleGetMyCard); // Người dùng lấy thông tin card của mình
+router.patch('/my-card/lock', protectRoute, handleToggleCardLock); // Người dùng khóa/mở khóa thẻ của mình
 router.get('/', protectRoute, isAdmin, handleGetAllCards);
 router.get('/inactive', protectRoute, isAdmin, handleGetInactiveCards);
 router.patch('/status', protectRoute, isAdmin, handleUpdateCardStatus);

@@ -1,5 +1,5 @@
 import Card from '../models/rfidCardModel.js'
-import {createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard, deleteCard} from '../services/rfidCardService.js'
+import {createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard, deleteCard, toggleCardLock} from '../services/rfidCardService.js'
 import {createRegisterRequest, getAllRegisterRequests, getRegisterRequestById, updateRegisterStatus, cancelRegisterRequest} from '../services/registerCardService.js'
 import mqttClient from '../config/mqtt.js'
 
@@ -252,4 +252,54 @@ const handleDeleteCard = async (req, res) => {
     }
 }
 
-export { handleGetAllCards, handleUpdateCardStatus, handleUpdateExpiryDateCard, handleGetInactiveCards, handleActivateCard, handleActivateMultipleCards, handleResetGuestCard, handleRequestCard, handleGetAllRegisterRequests, handleProcessCardRequest, handleCancelRegisterRequest, handleDeleteCard };
+// API lấy thông tin card của người dùng hiện tại
+const handleGetMyCard = async (req, res) => {
+    try {
+        const userId = req.user.id; // Lấy user_id từ token đã được xác thực
+        
+        const card = await findCardByUserId(userId);
+        
+        res.status(200).json({ card: card });
+    } catch (error) {
+        if (error.message.includes('not found')) {
+            return res.status(404).json({ error: error.message });
+        }
+        res.status(500).json({ error: error.message });
+        console.log('error in handleGetMyCard', error.message);
+    }
+}
+
+// API khóa/mở khóa thẻ cho người dùng
+const handleToggleCardLock = async (req, res) => {
+    try {
+        const userId = req.user.id; // Lấy user_id từ token đã được xác thực
+        const { isLocked } = req.body; // true = khóa, false = mở khóa
+        
+        if (typeof isLocked !== 'boolean') {
+            return res.status(400).json({ message: 'isLocked must be a boolean value (true or false)' });
+        }
+        
+        // Lấy thẻ của user
+        const card = await findCardByUserId(userId);
+        
+        // Cập nhật isLocked (user tự khóa/mở khóa)
+        const updatedCard = await toggleCardLock(card.cardId, isLocked);
+        
+        const message = isLocked 
+            ? 'Card locked successfully' 
+            : 'Card unlocked successfully';
+        
+        res.status(200).json({ 
+            message: message,
+            card: updatedCard
+        });
+    } catch (error) {
+        if (error.message.includes('not found')) {
+            return res.status(404).json({ error: error.message });
+        }
+        res.status(500).json({ error: error.message });
+        console.log('error in handleToggleCardLock', error.message);
+    }
+}
+
+export { handleGetAllCards, handleUpdateCardStatus, handleUpdateExpiryDateCard, handleGetInactiveCards, handleActivateCard, handleActivateMultipleCards, handleResetGuestCard, handleRequestCard, handleGetAllRegisterRequests, handleProcessCardRequest, handleCancelRegisterRequest, handleDeleteCard, handleGetMyCard, handleToggleCardLock };

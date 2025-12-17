@@ -5,11 +5,18 @@ import { findLockerById } from "../services/lockerService.js";
 
 const handleAddLog = async (req, res) => {
     try {
-        const { userId, lockerId, action } = req.body;
-        if (!userId || !lockerId || !action) {
-            return res.status(400).json({ message: 'userId, lockerId and action are required' });
+        const { userId, userType, lockerId, action, method, status } = req.body;
+        if (!lockerId || !action) {
+            return res.status(400).json({ message: 'lockerId and action are required' });
         }
-        const newLog = await addLog({ userId, lockerId, action });
+        const newLog = await addLog({ 
+            userId: userId || null, 
+            userType: userType || 'UNDEFINE',
+            lockerId, 
+            action,
+            method: method || 'UNDEFINE',
+            status: status || 'PENDING'
+        });
         res.status(201).json({ log: newLog });
     } catch (error) {
         res.status(500).json({ error: error.message });

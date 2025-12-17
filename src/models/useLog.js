@@ -13,13 +13,18 @@ const UseLog = sequelize.define(
         },
         userId: {
             type: DataTypes.INTEGER,
-            allowNull: false,
+            allowNull: true,
             references: {
                 model: User,
                 key: "id",
             },
             onUpdate: "CASCADE",
             onDelete: "CASCADE",
+        },
+        userType: {
+            type: DataTypes.ENUM("USER", "GUEST","UNDEFINE"),
+            defaultValue: "UNDEFINE",
+            allowNull: false,
         },
         lockerId: {
             type: DataTypes.STRING,
@@ -39,6 +44,11 @@ const UseLog = sequelize.define(
         method: {
             type: DataTypes.ENUM("MOBILE_APP", "RFID_CARD", "ADMIN_SYSTEM", "UNDEFINE"),
             defaultValue: "UNDEFINE",
+            allowNull: false,
+        },
+        status: {
+            type: DataTypes.ENUM("PENDING", "SUCCESS", "FAILED", "UNDEFINE"),
+            defaultValue: "PENDING",
             allowNull: false,
         }
     },

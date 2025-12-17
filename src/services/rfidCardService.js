@@ -269,12 +269,20 @@ const resetGuestCard = async (cardId) => {
             throw new Error('Card is not a GUEST card');
         }
         
-        // Tìm guest đang gắn với cardId này
-        const guest = await Guest.findOne({ where: { cardId: cardId } });
+        // Tìm guest đang gắn với cardId này (chưa bị xóa)
+        const guest = await Guest.findOne({ 
+            where: { 
+                cardId: cardId,
+                isDelete: false 
+            } 
+        });
         
         if (guest) {
-            // Xóa guest đang gắn với thẻ
-            await guest.destroy();
+            // Soft delete: đánh dấu isDelete = true và reset cardId
+            guest.isDelete = true;
+            guest.cardId = null;
+            await guest.save();
+            
             return { 
                 message: 'Guest card reset successfully',
                 deletedGuest: {
@@ -298,11 +306,19 @@ const assignCardToUser = async (cardId, userId) => {
     try {
         const card = await findCardById(cardId);
         
-        // Nếu card là GUEST, xóa guest đang gắn với card
+        // Nếu card là GUEST, soft delete guest đang gắn với card
         if (card.cardType === 'GUEST') {
-            const guest = await Guest.findOne({ where: { cardId: cardId } });
+            const guest = await Guest.findOne({ 
+                where: { 
+                    cardId: cardId,
+                    isDelete: false 
+                } 
+            });
             if (guest) {
-                await guest.destroy();
+                // Soft delete: đánh dấu isDelete = true và reset cardId
+                guest.isDelete = true;
+                guest.cardId = null;
+                await guest.save();
             }
         }
         
@@ -342,4 +358,15 @@ const deleteCard = async (cardId) => {
     }
 }
 
-export { createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard, assignCardToUser, deleteCard };
+const toggleCardLock = async (cardId, isLocked) => {
+    try {
+        const card = await findCardById(cardId);
+        card.isLocked = isLocked;
+        await card.save();
+        return card;
+    } catch (error) {
+        throw new Error('Error toggling card lock: ' + error.message);
+    }
+}
+
+export { createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard, assignCardToUser, deleteCard, toggleCardLock };

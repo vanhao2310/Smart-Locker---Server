@@ -34,6 +34,11 @@ Guest.init(
             defaultValue: "PENDING",
             allowNull: false,
         },
+        isDelete: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: false,
+            allowNull: false,
+        },
     },
     {
         sequelize,
