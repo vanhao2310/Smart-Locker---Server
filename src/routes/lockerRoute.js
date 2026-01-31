@@ -1,5 +1,5 @@
 import express from 'express';
-import { handleBorrowRequest, handleOpenRequest, handleReturnRequest, handleGetAllLockers, handleGetAllLockersForAdmin, handleResetRequest, handleUpdateLockerActiveStatus, handleUpdateLockerLockStatus, handleUpdateLockerLocation, handleGetInactiveLockers, handleActivateMultipleLockers } from '../controllers/lockerController.js';
+import { handleBorrowRequest, handleOpenRequest, handleReturnRequest, handleGetAllLockers, handleGetAllLockersForAdmin, handleResetRequest, handleUpdateLockerActiveStatus, handleUpdateLockerLockStatus, handleUpdateLockerLocation, handleGetInactiveLockers, handleActivateMultipleLockers, handleDeleteLocker } from '../controllers/lockerController.js';
 import { protectRoute, isAdmin } from '../middleware/protectRoute.js';
 
 const router = express.Router();
@@ -18,5 +18,6 @@ router.patch('/:lockerId/active', protectRoute, isAdmin, handleUpdateLockerActiv
 router.patch('/:lockerId/lock', protectRoute, isAdmin, handleUpdateLockerLockStatus);
 router.patch('/:lockerId/location', protectRoute, isAdmin, handleUpdateLockerLocation);
 
+router.delete('/:lockerId', protectRoute, isAdmin, handleDeleteLocker);
 
 export default router;

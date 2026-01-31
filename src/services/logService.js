@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import Log from '../models/useLog.js';
 import User from '../models/userModel.js';
 import Guest from '../models/guestModel.js';
@@ -57,72 +58,77 @@ const updateLogStatus = async (logId, status) => {
 
 const getAllLogs = async () => {
     try {
-        const logs = await Log.findAll({
+        // Query 1: Logs with userType ADMIN or USER -> join with User table
+        const userLogs = await Log.findAll({
+            where: {
+                userType: {
+                    [Op.in]: ['ADMIN', 'USER']
+                }
+            },
             include: [
                 {
                     model: User,
                     as: 'user',
-                    required: false, // LEFT JOIN để lấy cả log không có user
                     attributes: ['id', 'fullName', 'email']
                 }
-            ],
-            order: [['created_at', 'DESC']]
+            ]
         });
-        
-        // Lấy tất cả guest_id từ logs có userType = GUEST
-        const guestIds = logs
-            .filter(log => log.userType === 'GUEST' && log.userId)
-            .map(log => log.userId);
-        
-        // Tìm tất cả guests một lần (bao gồm cả đã bị xóa để phục vụ log của admin)
-        let guestsMap = {};
-        if (guestIds.length > 0) {
-            const guests = await Guest.findAll({
-                where: { guest_id: guestIds },
-                attributes: ['guest_id', 'fullName', 'isDelete']
-            });
-            guestsMap = guests.reduce((acc, guest) => {
-                acc[guest.guest_id] = guest;
-                return acc;
-            }, {});
-        }
-        
-        // Map lại data để chỉ lấy các trường user/guest cần thiết trực tiếp trong log object
-        return logs.map(log => {
+
+        // Query 2: Logs with userType GUEST -> join with Guest table
+        const guestLogs = await Log.findAll({
+            where: {
+                userType: 'GUEST'
+            },
+            include: [
+                {
+                    model: Guest,
+                    as: 'guest',
+                    attributes: ['guest_id', 'fullName']
+                }
+            ]
+        });
+
+        // Combine results
+        const allLogs = [...userLogs, ...guestLogs];
+
+        // Sort by created_at DESC
+        allLogs.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+        // Map data to return consistent format
+        return allLogs.map(log => {
             const logData = log.toJSON();
-            
-            // Nếu là USER, lấy thông tin từ User
-            if (logData.userType === 'USER' && logData.user) {
+
+            // Handle User/Admin info
+            if (logData.user) {
                 logData.userFullName = logData.user.fullName;
                 logData.userEmail = logData.user.email;
-            } 
-            // Nếu là GUEST, lấy thông tin từ Guest
-            else if (logData.userType === 'GUEST' && logData.userId) {
-                const guest = guestsMap[logData.userId];
-                if (guest) {
-                    logData.userFullName = guest.fullName;
-                    logData.userEmail = null; // Guest không có email
-                } else {
-                    logData.userFullName = null;
-                    logData.userEmail = null;
-                }
             }
+            // Handle Guest info
+            else if (logData.guest) {
+                logData.userFullName = logData.guest.fullName;
+                logData.userEmail = null; // Guests don't have email
+            }
+            // Handle others or missing info
             else {
                 logData.userFullName = null;
                 logData.userEmail = null;
             }
-            
+
+            // Clean up nested objects
             delete logData.user;
+            delete logData.guest;
+
             return logData;
         });
     } catch (error) {
-        throw new Error('Error fetching logs');
+        console.error('Error fetching logs:', error);
+        throw new Error('Error fetching logs: ' + error.message);
     }
 }
 
 const getLogsByUserId = async (userId) => {
     try {
-        const logs = await Log.findAll({ where: { userId: userId } });  
+        const logs = await Log.findAll({ where: { userId: userId } });
         return logs;
     } catch (error) {
         throw new Error('Error fetching logs by user ID');
@@ -131,7 +137,7 @@ const getLogsByUserId = async (userId) => {
 
 const getLogsByLockerId = async (lockerId) => {
     try {
-        const logs = await Log.findAll({ where: { lockerId: lockerId } });  
+        const logs = await Log.findAll({ where: { lockerId: lockerId } });
         return logs;
     } catch (error) {
         throw new Error('Error fetching logs by locker ID');

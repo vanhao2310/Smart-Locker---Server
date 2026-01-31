@@ -21,7 +21,7 @@ const protectRoute = async (req, res, next) => {
         next();
     } catch (error) {
         res.status(500).json({ error: error.message });
-        console.log("error in signupUser", error.message);
+        console.log("error in protectRoute", error.message);
     }
 }
 
@@ -34,6 +34,6 @@ const isAdmin = (req, res, next) => {
     }
     next();
 }
-    
 
-export {protectRoute, isAdmin};
+
+export { protectRoute, isAdmin };

@@ -1,15 +1,18 @@
 import Locker from '../models/lockerModel.js';
 import User from '../models/userModel.js';
+import Guest from '../models/guestModel.js';
+import Log from '../models/useLog.js';
 
 const createLocker = async (lockerData) => {
     try {
-        const { lockerId, location, status, connection_status, user_use, is_active, isLocked } = lockerData;
+        const { lockerId, location, status, connection_status, user_use, user_use_type, is_active, isLocked } = lockerData;
         const newLocker = await Locker.create({
             id: lockerId,
             location: location,
             status: status || 'FREE',
             connection_status: connection_status || 'DISCONNECTED',
             user_use: user_use || null,
+            user_use_type: user_use_type || 'NONE',
             is_active: is_active || false,
             isLocked: isLocked || false
         });
@@ -32,11 +35,12 @@ const findLockerById = async (lockerId) => {
     }
 }
 
-const updateLockerBorrow = async (lockerId, userId) => {
+const updateLockerBorrow = async (lockerId, userId, userType = 'USER') => {
     try {
         const locker = await findLockerById(lockerId);
         if (locker) {
             locker.user_use = userId;
+            locker.user_use_type = userType;
             locker.status = 'IN_USE';
             await locker.save();
             return locker;
@@ -53,6 +57,7 @@ const updateLockerReturn = async (lockerId) => {
         const locker = await findLockerById(lockerId);
         if (locker) {
             locker.user_use = null;
+            locker.user_use_type = 'NONE';
             locker.status = 'FREE';
             await locker.save();
             return locker;
@@ -66,7 +71,7 @@ const updateLockerReturn = async (lockerId) => {
 
 const updateLockerConnectionStatus = async (lockerId, status) => {
     try {
-        const locker = await findLockerById(lockerId); 
+        const locker = await findLockerById(lockerId);
         if (locker) {
             locker.connection_status = status;
             await locker.save();
@@ -91,20 +96,44 @@ const getAllLockers = async () => {
 const getAllLockersForAdmin = async () => {
     try {
         const lockers = await Locker.findAll({
-            include: [{
-                model: User,
-                as: 'user',
-                required: false, // LEFT JOIN để lấy cả locker không có user
-                attributes: ['id', 'fullName', 'email']
-            }]
+            include: [
+                {
+                    model: User,
+                    as: 'user',
+                    required: false,
+                    attributes: ['id', 'fullName', 'email']
+                },
+                {
+                    model: Guest,
+                    as: 'guest',
+                    required: false,
+                    attributes: ['guest_id', 'fullName']
+                }
+            ]
         });
         // Map lại data để chỉ lấy các trường user cần thiết trực tiếp trong locker object
         return lockers.map(locker => {
             const lockerData = locker.toJSON();
-            lockerData.userId = lockerData.user_use;
-            lockerData.userFullName = lockerData.user ? lockerData.user.fullName : null;
-            lockerData.userEmail = lockerData.user ? lockerData.user.email : null;
+
+            if (lockerData.user_use_type === 'GUEST') {
+                lockerData.userId = lockerData.user_use;
+                lockerData.userFullName = lockerData.guest ? lockerData.guest.fullName : null;
+                lockerData.userEmail = "GUEST";
+                lockerData.userType = 'GUEST';
+            } else if (lockerData.user_use_type === 'USER') {
+                lockerData.userId = lockerData.user_use;
+                lockerData.userFullName = lockerData.user ? lockerData.user.fullName : null;
+                lockerData.userEmail = lockerData.user ? lockerData.user.email : null;
+                lockerData.userType = 'USER';
+            } else {
+                lockerData.userId = null;
+                lockerData.userFullName = null;
+                lockerData.userEmail = null;
+                lockerData.userType = 'NONE';
+            }
+
             delete lockerData.user;
+            delete lockerData.guest;
             return lockerData;
         });
     } catch (error) {
@@ -176,7 +205,7 @@ const activateMultipleLockers = async (lockerIds) => {
         if (!Array.isArray(lockerIds) || lockerIds.length === 0) {
             throw new Error('Locker IDs array is required and must not be empty');
         }
-        
+
         const result = await Locker.update(
             { is_active: true },
             {
@@ -186,7 +215,7 @@ const activateMultipleLockers = async (lockerIds) => {
                 }
             }
         );
-        
+
         // Lấy lại danh sách các tủ đã được kích hoạt
         const activatedLockers = await Locker.findAll({
             where: {
@@ -194,7 +223,7 @@ const activateMultipleLockers = async (lockerIds) => {
                 is_active: true
             }
         });
-        
+
         return {
             updatedCount: result[0],
             activatedLockers: activatedLockers
@@ -204,4 +233,17 @@ const activateMultipleLockers = async (lockerIds) => {
     }
 }
 
-export { createLocker, findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus, getAllLockers, getAllLockersForAdmin, updateLockerActiveStatus, updateLockerLockStatus, updateLockerLocation, getInactiveLockers, activateMultipleLockers };
+const deleteLocker = async (lockerId) => {
+    try {
+        const locker = await findLockerById(lockerId);
+        if (!locker) {
+            throw new Error('Locker not found');
+        }
+        await locker.destroy();
+        return true;
+    } catch (error) {
+        throw new Error('Error deleting locker: ' + error.message);
+    }
+}
+
+export { createLocker, findLockerById, updateLockerBorrow, updateLockerReturn, updateLockerConnectionStatus, getAllLockers, getAllLockersForAdmin, updateLockerActiveStatus, updateLockerLockStatus, updateLockerLocation, getInactiveLockers, activateMultipleLockers, deleteLocker };

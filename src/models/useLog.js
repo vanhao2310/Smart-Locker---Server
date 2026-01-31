@@ -2,6 +2,7 @@ import sequelize from "../config/db.js";
 import { DataTypes, Model } from "sequelize";
 import User from "./userModel.js";
 import Locker from "./lockerModel.js";
+import Guest from "./guestModel.js";
 
 const UseLog = sequelize.define(
     "UseLog",
@@ -22,7 +23,7 @@ const UseLog = sequelize.define(
             onDelete: "CASCADE",
         },
         userType: {
-            type: DataTypes.ENUM("USER", "GUEST","UNDEFINE"),
+            type: DataTypes.ENUM("USER", "GUEST", "ADMIN", "UNDEFINE"),
             defaultValue: "UNDEFINE",
             allowNull: false,
         },
@@ -64,8 +65,12 @@ const UseLog = sequelize.define(
 User.hasMany(UseLog, { foreignKey: "userId", as: "logs" });
 UseLog.belongsTo(User, { foreignKey: "userId", as: "user" });
 
+
 Locker.hasMany(UseLog, { foreignKey: "lockerId", as: "logs" });
 UseLog.belongsTo(Locker, { foreignKey: "lockerId", as: "locker" });
+
+UseLog.belongsTo(Guest, { foreignKey: "userId", as: "guest", constraints: false });
+
 
 
 export default UseLog;

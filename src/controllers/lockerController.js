@@ -1,4 +1,4 @@
-import {findLockerById, getAllLockers, getAllLockersForAdmin, updateLockerBorrow, updateLockerReturn, updateLockerActiveStatus, updateLockerLockStatus, updateLockerLocation, getInactiveLockers, activateMultipleLockers} from '../services/lockerService.js';
+import { findLockerById, getAllLockers, getAllLockersForAdmin, updateLockerBorrow, updateLockerReturn, updateLockerActiveStatus, updateLockerLockStatus, updateLockerLocation, getInactiveLockers, activateMultipleLockers, deleteLocker } from '../services/lockerService.js';
 import { findCardByUserId } from '../services/rfidCardService.js';
 import { findUserById } from '../services/userService.js';
 import { sendCmdControl } from '../services/mqttService.js';
@@ -38,7 +38,7 @@ const handleBorrowRequest = async (req, res) => {
         if (user.isBlock) {
             return res.status(403).json({ message: 'User is blocked' });
         }
-        
+
         //check card (optional - allow users without cards)
         let card = null;
         let cardId = null;
@@ -53,7 +53,7 @@ const handleBorrowRequest = async (req, res) => {
                 if (card.status !== 'ACTIVE') {
                     return res.status(400).json({ message: 'Card is not active' });
                 }
-                
+
                 // Kiểm tra user có tự khóa thẻ không
                 if (card.isLocked) {
                     return res.status(400).json({ message: 'Card is locked by user' });
@@ -75,7 +75,7 @@ const handleBorrowRequest = async (req, res) => {
 
         // Cập nhật database ngay lập tức
         await updateLockerBorrow(lockerId, user.id);
-        
+
         // Thêm log ngay lập tức với status PENDING
         try {
             await addLog({
@@ -125,7 +125,7 @@ const handleReturnRequest = async (req, res) => {
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
-        
+
         //check user use locker
         if (locker.user_use !== user.id) {
             return res.status(403).json({ message: 'User is not authorized to return this locker' });
@@ -147,7 +147,7 @@ const handleReturnRequest = async (req, res) => {
 
         // Cập nhật database ngay lập tức
         await updateLockerReturn(lockerId);
-        
+
         // Thêm log ngay lập tức với status PENDING
         try {
             await addLog({
@@ -201,7 +201,7 @@ const handleOpenRequest = async (req, res) => {
         if (locker.user_use !== user.id) {
             return res.status(403).json({ message: 'User is not authorized to open this locker' });
         }
-        
+
         //check card (optional - allow users without cards)
         let card = null;
         let cardId = null;
@@ -215,7 +215,7 @@ const handleOpenRequest = async (req, res) => {
             card = null;
             cardId = null;
         }
-        
+
         // Thêm log ngay lập tức với status PENDING (mở tủ không cần cập nhật database)
         try {
             await addLog({
@@ -256,18 +256,15 @@ const handleResetRequest = async (req, res) => {
         if (locker.connection_status !== 'CONNECTED') {
             return res.status(400).json({ message: 'Locker is not connected' });
         }
-        if (locker.status !== 'IN_USE') {
-            return res.status(400).json({ message: 'Locker is not in use' });
-        }
 
         // Cập nhật database ngay lập tức
         await updateLockerReturn(lockerId);
-        
-        // Thêm log ngay lập tức với status SUCCESS (reset từ admin không cần chờ thiết bị)
+
+        //Thêm log ngay lập tức với status SUCCESS
         try {
             await addLog({
                 userId: req.user.id, // Admin user ID
-                userType: 'USER',
+                userType: 'ADMIN',
                 lockerId: lockerId,
                 action: 'RESET',
                 method: 'ADMIN_SYSTEM',
@@ -291,7 +288,7 @@ const handleResetRequest = async (req, res) => {
 const handleGetAllLockers = async (req, res) => {
     try {
         const lockers = await getAllLockers();
-        return res.status(200).json({lockers: lockers});
+        return res.status(200).json({ lockers: lockers });
     } catch (error) {
         console.error('Error fetching lockers:', error);
         return res.status(500).json({ message: 'Internal server error' });
@@ -301,7 +298,7 @@ const handleGetAllLockers = async (req, res) => {
 const handleGetAllLockersForAdmin = async (req, res) => {
     try {
         const lockers = await getAllLockersForAdmin();
-        return res.status(200).json({lockers: lockers});
+        return res.status(200).json({ lockers: lockers });
     } catch (error) {
         console.error('Error fetching lockers for admin:', error);
         return res.status(500).json({ message: 'Internal server error' });
@@ -311,25 +308,25 @@ const handleGetAllLockersForAdmin = async (req, res) => {
 const handleUpdateLockerActiveStatus = async (req, res) => {
     const { lockerId } = req.params;
     const { isActive } = req.body;
-    
+
     if (!lockerId) {
         return res.status(400).json({ message: 'Locker ID is required' });
     }
-    
+
     if (typeof isActive !== 'boolean') {
         return res.status(400).json({ message: 'isActive must be a boolean value' });
     }
-    
+
     try {
         //check locker
         const locker = await findLockerById(lockerId);
         if (!locker) {
             return res.status(404).json({ message: 'Locker not found' });
         }
-        
+
         const updatedLocker = await updateLockerActiveStatus(lockerId, isActive);
-        
-        return res.status(200).json({ 
+
+        return res.status(200).json({
             message: `Locker ${isActive ? 'activated' : 'deactivated'} successfully`,
             locker: updatedLocker
         });
@@ -342,25 +339,25 @@ const handleUpdateLockerActiveStatus = async (req, res) => {
 const handleUpdateLockerLockStatus = async (req, res) => {
     const { lockerId } = req.params;
     const { isLocked } = req.body;
-    
+
     if (!lockerId) {
         return res.status(400).json({ message: 'Locker ID is required' });
     }
-    
+
     if (typeof isLocked !== 'boolean') {
         return res.status(400).json({ message: 'isLocked must be a boolean value' });
     }
-    
+
     try {
         //check locker
         const locker = await findLockerById(lockerId);
         if (!locker) {
             return res.status(404).json({ message: 'Locker not found' });
         }
-        
+
         const updatedLocker = await updateLockerLockStatus(lockerId, isLocked);
-        
-        return res.status(200).json({ 
+
+        return res.status(200).json({
             message: `Locker ${isLocked ? 'locked' : 'unlocked'} successfully`,
             locker: updatedLocker
         });
@@ -373,25 +370,25 @@ const handleUpdateLockerLockStatus = async (req, res) => {
 const handleUpdateLockerLocation = async (req, res) => {
     const { lockerId } = req.params;
     const { location } = req.body;
-    
+
     if (!lockerId) {
         return res.status(400).json({ message: 'Locker ID is required' });
     }
-    
+
     if (!location || typeof location !== 'string' || location.trim() === '') {
         return res.status(400).json({ message: 'Location is required and must be a non-empty string' });
     }
-    
+
     try {
         //check locker
         const locker = await findLockerById(lockerId);
         if (!locker) {
             return res.status(404).json({ message: 'Locker not found' });
         }
-        
+
         const updatedLocker = await updateLockerLocation(lockerId, location.trim());
-        
-        return res.status(200).json({ 
+
+        return res.status(200).json({
             message: 'Locker location updated successfully',
             locker: updatedLocker
         });
@@ -404,7 +401,7 @@ const handleUpdateLockerLocation = async (req, res) => {
 const handleGetInactiveLockers = async (req, res) => {
     try {
         const lockers = await getInactiveLockers();
-        return res.status(200).json({ 
+        return res.status(200).json({
             lockers: lockers,
             count: lockers.length
         });
@@ -416,20 +413,20 @@ const handleGetInactiveLockers = async (req, res) => {
 
 const handleActivateMultipleLockers = async (req, res) => {
     const { lockerIds } = req.body;
-    
+
     if (!lockerIds || !Array.isArray(lockerIds) || lockerIds.length === 0) {
         return res.status(400).json({ message: 'lockerIds is required and must be a non-empty array' });
     }
-    
+
     // Validate all items in array are strings
     if (!lockerIds.every(id => typeof id === 'string' && id.trim() !== '')) {
         return res.status(400).json({ message: 'All locker IDs must be non-empty strings' });
     }
-    
+
     try {
         const result = await activateMultipleLockers(lockerIds);
-        
-        return res.status(200).json({ 
+
+        return res.status(200).json({
             message: `Successfully activated ${result.updatedCount} locker(s)`,
             updatedCount: result.updatedCount,
             activatedLockers: result.activatedLockers
@@ -440,4 +437,24 @@ const handleActivateMultipleLockers = async (req, res) => {
     }
 }
 
-export { handleBorrowRequest, handleReturnRequest, handleOpenRequest, handleGetAllLockers, handleGetAllLockersForAdmin, handleResetRequest, handleUpdateLockerActiveStatus, handleUpdateLockerLockStatus, handleUpdateLockerLocation, handleGetInactiveLockers, handleActivateMultipleLockers };
+
+const handleDeleteLocker = async (req, res) => {
+    const { lockerId } = req.params;
+
+    if (!lockerId) {
+        return res.status(400).json({ message: 'Locker ID is required' });
+    }
+
+    try {
+        await deleteLocker(lockerId);
+        return res.status(200).json({ message: 'Locker deleted successfully' });
+    } catch (error) {
+        console.error('Error deleting locker:', error);
+        if (error.message.includes('Locker not found')) {
+            return res.status(404).json({ message: 'Locker not found' });
+        }
+        return res.status(500).json({ message: error.message || 'Internal server error' });
+    }
+}
+
+export { handleBorrowRequest, handleReturnRequest, handleOpenRequest, handleGetAllLockers, handleGetAllLockersForAdmin, handleResetRequest, handleUpdateLockerActiveStatus, handleUpdateLockerLockStatus, handleUpdateLockerLocation, handleGetInactiveLockers, handleActivateMultipleLockers, handleDeleteLocker };

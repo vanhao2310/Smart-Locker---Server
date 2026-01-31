@@ -18,9 +18,9 @@ const handleChangeUserPassword = async (req, res) => {
         const userId = req.params.userId;
         const user = await findUserById(userId);
         if (!user) {
-            return  res.status(404).json({ message: 'User not found' });
+            return res.status(404).json({ message: 'User not found' });
         }
-        const {oldPassword, newPassword} = req.body;
+        const { oldPassword, newPassword } = req.body;
         const isCorrectPassword = await bcrypt.compare(oldPassword, user.password);
         if (!isCorrectPassword) {
             return res.status(400).json({ message: 'Old password is incorrect' });
@@ -52,28 +52,28 @@ const handleChangeUserBlockStatus = async (req, res) => {
 const handleUpdateUser = async (req, res) => {
     try {
         const userId = parseInt(req.params.userId);
-        
+
         // Validate userId
         if (!userId || isNaN(userId) || userId <= 0) {
-            return res.status(400).json({ 
+            return res.status(400).json({
                 message: 'Validation error',
-                error: 'Invalid user ID' 
+                error: 'Invalid user ID'
             });
         }
-        
+
         // Kiểm tra user tồn tại
         const existingUser = await findUserById(userId);
         if (!existingUser) {
-            return res.status(404).json({ 
+            return res.status(404).json({
                 message: 'User not found',
-                error: `User with ID ${userId} does not exist` 
+                error: `User with ID ${userId} does not exist`
             });
         }
-        
+
         const { fullName, email, role } = req.body;
         const updateData = {};
         const errors = [];
-        
+
         // Validation: fullName (optional, chỉ validate nếu có)
         if (fullName !== undefined) {
             if (typeof fullName !== 'string' || fullName.trim() === '') {
@@ -95,7 +95,7 @@ const handleUpdateUser = async (req, res) => {
                 updateData.fullName = fullName.trim();
             }
         }
-        
+
         // Validation: email (optional, chỉ validate nếu có)
         if (email !== undefined) {
             if (typeof email !== 'string' || email.trim() === '') {
@@ -124,7 +124,7 @@ const handleUpdateUser = async (req, res) => {
                 }
             }
         }
-        
+
         // Validation: role (optional, chỉ validate nếu có)
         if (role !== undefined) {
             if (!['ADMIN', 'USER'].includes(role)) {
@@ -136,7 +136,7 @@ const handleUpdateUser = async (req, res) => {
                 updateData.role = role;
             }
         }
-        
+
         // Nếu có lỗi validation, trả về lỗi
         if (errors.length > 0) {
             return res.status(400).json({
@@ -144,7 +144,7 @@ const handleUpdateUser = async (req, res) => {
                 errors: errors
             });
         }
-        
+
         // Nếu không có trường nào để cập nhật
         if (Object.keys(updateData).length === 0) {
             return res.status(400).json({
@@ -152,18 +152,18 @@ const handleUpdateUser = async (req, res) => {
                 error: 'No valid fields to update'
             });
         }
-        
+
         // Cập nhật user
         const updatedUser = await updateUser(userId, updateData);
-        
+
         res.status(200).json({
             message: 'User updated successfully',
             user: updatedUser
         });
     } catch (error) {
-        res.status(500).json({ 
+        res.status(500).json({
             message: 'Error updating user',
-            error: error.message 
+            error: error.message
         });
         console.log('error in handleUpdateUser', error.message);
     }
@@ -171,17 +171,52 @@ const handleUpdateUser = async (req, res) => {
 
 const signupUser = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
-        //call api on service package
+        const { fullName, username, email, password, confirmPassword } = req.body;
+
+        if (password !== confirmPassword) {
+            return res.status(400).json({ error: "Passwords do not match" });
+        }
+
+        const userByUsername = await findUserByUsername(username);
+        if (userByUsername) {
+            return res.status(400).json({ error: "Username already exists" });
+        }
+
+        const userByEmail = await findUserByEmail(email);
+        if (userByEmail) {
+            return res.status(400).json({ error: "Email already exists" });
+        }
+
+        const newUser = await createUser({
+            fullName,
+            username,
+            email,
+            password
+        });
+
+        if (newUser) {
+            generateTokenAndSetCookie(newUser, res);
+            res.status(201).json({
+                id: newUser.id,
+                fullName: newUser.fullName,
+                username: newUser.username,
+                email: newUser.email,
+                role: newUser.role,
+                message: "User registered successfully"
+            });
+        } else {
+            res.status(400).json({ error: "Invalid user data" });
+        }
+
     } catch (error) {
         res.status(500).json({ error: error.message });
         console.log('error in signupUser', error.message);
     }
 }
 
-const loginUser = async(req, res) => {
+const loginUser = async (req, res) => {
     try {
-        const {username, password} = req.body;
+        const { username, password } = req.body;
         const user = await findUserByUsername(username);
         console.log("user in loginUser", user);
         //check if user exists
@@ -204,15 +239,15 @@ const loginUser = async(req, res) => {
             message: "Login successful"
         });
 
-    } catch(error) {
+    } catch (error) {
         res.status(500).json({ error: error.message });
         console.log("error in loginUser", error.message);
     }
 }
 
-const loginAdmin = async(req, res) => {
+const loginAdmin = async (req, res) => {
     try {
-        const {username, password} = req.body;
+        const { username, password } = req.body;
         const user = await findUserByUsername(username);
         console.log("admin in loginAdmin", user);
         //check if user exists
@@ -230,14 +265,14 @@ const loginAdmin = async(req, res) => {
         }
         generateTokenAndSetCookie(user, res);
         res.status(200).json({
-            id: user.id,        
+            id: user.id,
             email: user.email,
             username: user.username,
             fullName: user.fullName,
             isBlock: user.isBlock,
             message: "Login successful"
-        }); 
-    } catch(error) {
+        });
+    } catch (error) {
         res.status(500).json({ error: error.message });
         console.log("error in loginUser", error.message);
     }
@@ -246,13 +281,15 @@ const loginAdmin = async(req, res) => {
 const logoutUser = (req, res) => {
     try {
         console.log(req.cookies?.jwt);
-        res.cookie("jwt", "", {maxage: 1});
+        res.cookie("jwt", "", { maxage: 1 });
         res.status(200).json({ message: "Logged out successfully" });
-    } catch(error) {
+    } catch (error) {
         res.status(500).json({ error: error.message });
         console.log("error in logoutUser", error.message);
     }
 }
 
-export {loginUser, logoutUser, signupUser, getAllUsers, 
-        handleChangeUserPassword, handleChangeUserBlockStatus, handleUpdateUser, loginAdmin};
+export {
+    loginUser, logoutUser, signupUser, getAllUsers,
+    handleChangeUserPassword, handleChangeUserBlockStatus, handleUpdateUser, loginAdmin
+};

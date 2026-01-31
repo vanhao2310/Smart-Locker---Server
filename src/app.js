@@ -2,15 +2,15 @@ import express from 'express';
 import dotenv from 'dotenv';
 import sequelize from './config/db.js';
 import cookieParser from 'cookie-parser';
-import cors  from 'cors';
+import cors from 'cors';
 import './services/mqttService.js';
 
 //import models
 import mqtt from 'mqtt';
 
-import {createUser} from './services/userService.js';
-import {createCard} from './services/rfidCardService.js';
-import {createLocker} from './services/lockerService.js';
+import { createUser } from './services/userService.js';
+import { createCard } from './services/rfidCardService.js';
+import { createLocker } from './services/lockerService.js';
 import { createNotification } from './services/notificationService.js';
 import { addLog } from './services/logService.js';
 
@@ -41,8 +41,8 @@ app.use(express.json({ limit: "50mb" })); // To parse JSON data in the req.body
 app.use(express.urlencoded({ extended: true })); // nhận dữ liệu từ form của request cho phép dữ liệu phức tạp, object lồng nhau
 app.use(cookieParser());
 app.use(cors({
-  origin: "http://localhost:5000",  // FE running here
-  credentials: true
+    origin: "http://localhost:5000",  // FE running here
+    credentials: true
 }));
 
 //Routes
@@ -167,6 +167,7 @@ try {
         status: "IN_USE",
         connection_status: "CONNECTED",
         user_use: 2,
+        user_use_type: 'USER',
         is_active: true,
     });
 } catch (error) {
@@ -277,7 +278,7 @@ try {
         lockerId: 'esp32_01',
         action: 'BORROW',
         method: 'RFID_CARD',
-    }); 
+    });
 } catch (error) {
     console.error('Error creating log:', error.message);
 }
@@ -308,7 +309,7 @@ try {
 try {
     const log = await addLog({
         userId: 3,
-        userType: 'USER',
+        userType: 'ADMIN',
         lockerId: 'esp32_01',
         action: 'RESET',
         method: 'ADMIN_SYSTEM',

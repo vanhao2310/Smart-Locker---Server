@@ -12,14 +12,14 @@ const createCard = async (cardData) => {
         if (!finalCardType) {
             finalCardType = userId ? 'USER' : 'GUEST';
         }
-        
+
         const newCard = await Card.create({
             cardId: cardId,
             userId: userId || null,
             cardType: finalCardType,
             isueDate: new Date(),
             expiryDate: new Date(new Date().setFullYear(new Date().getFullYear() + 4)),
-             // 4 year from now
+            // 4 year from now
         });
         return newCard;
     } catch (error) {
@@ -45,7 +45,7 @@ const findCardById = async (cardId) => {
 
 const findCardByUserId = async (userId) => {
     try {
-        const card = await Card.findOne({ where: { userId: userId } });
+        const card = await Card.findOne({ where: { userId: userId, cardType: 'USER' } });
         if (!card) {
             throw new Error('Card not found for this user');
         }
@@ -76,30 +76,30 @@ const findAllCards = async () => {
         // Map lại data tùy theo cardType
         return cards.map(card => {
             const cardData = card.toJSON();
-            
+
             // Nếu cardType là USER thì lấy từ bảng user
             if (cardData.cardType === 'USER' && cardData.user) {
                 cardData.userFullName = cardData.user.fullName;
                 cardData.userEmail = cardData.user.email;
-            } 
+            }
             // Nếu cardType là GUEST thì lấy từ bảng guest
             else if (cardData.cardType === 'GUEST' && cardData.guest) {
                 cardData.userFullName = cardData.guest.fullName;
                 cardData.userEmail = null; // Guest không có email
-            } 
+            }
             // Nếu không có cả user và guest
             else {
                 cardData.userFullName = null;
                 cardData.userEmail = null;
             }
-            
+
             delete cardData.user;
             delete cardData.guest;
             return cardData;
         });
     } catch (error) {
         throw new Error('Error retrieving RFID cards');
-    }   
+    }
 }
 
 const updateCardStatus = async (cardId, isActive) => {    // isActive is boolean
@@ -150,23 +150,23 @@ const getInactiveCards = async () => {
         // Map lại data tùy theo cardType
         return cards.map(card => {
             const cardData = card.toJSON();
-            
+
             // Nếu cardType là USER thì lấy từ bảng user
             if (cardData.cardType === 'USER' && cardData.user) {
                 cardData.userFullName = cardData.user.fullName;
                 cardData.userEmail = cardData.user.email;
-            } 
+            }
             // Nếu cardType là GUEST thì lấy từ bảng guest
             else if (cardData.cardType === 'GUEST' && cardData.guest) {
                 cardData.userFullName = cardData.guest.fullName;
                 cardData.userEmail = null; // Guest không có email
-            } 
+            }
             // Nếu không có cả user và guest
             else {
                 cardData.userFullName = null;
                 cardData.userEmail = null;
             }
-            
+
             delete cardData.user;
             delete cardData.guest;
             return cardData;
@@ -192,7 +192,7 @@ const activateMultipleCards = async (cardIds) => {
         if (!Array.isArray(cardIds) || cardIds.length === 0) {
             throw new Error('Card IDs array is required and must not be empty');
         }
-        
+
         const result = await Card.update(
             { status: 'ACTIVE' },
             {
@@ -202,7 +202,7 @@ const activateMultipleCards = async (cardIds) => {
                 }
             }
         );
-        
+
         // Lấy lại danh sách các thẻ đã được kích hoạt
         const activatedCards = await Card.findAll({
             where: {
@@ -224,32 +224,32 @@ const activateMultipleCards = async (cardIds) => {
                 }
             ]
         });
-        
+
         // Map lại data tùy theo cardType
         const mappedCards = activatedCards.map(card => {
             const cardData = card.toJSON();
-            
+
             // Nếu cardType là USER thì lấy từ bảng user
             if (cardData.cardType === 'USER' && cardData.user) {
                 cardData.userFullName = cardData.user.fullName;
                 cardData.userEmail = cardData.user.email;
-            } 
+            }
             // Nếu cardType là GUEST thì lấy từ bảng guest
             else if (cardData.cardType === 'GUEST' && cardData.guest) {
                 cardData.userFullName = cardData.guest.fullName;
                 cardData.userEmail = null; // Guest không có email
-            } 
+            }
             // Nếu không có cả user và guest
             else {
                 cardData.userFullName = null;
                 cardData.userEmail = null;
             }
-            
+
             delete cardData.user;
             delete cardData.guest;
             return cardData;
         });
-        
+
         return {
             updatedCount: result[0],
             activatedCards: mappedCards
@@ -263,27 +263,27 @@ const resetGuestCard = async (cardId) => {
     try {
         // Kiểm tra card tồn tại
         const card = await findCardById(cardId);
-        
+
         // Kiểm tra card có phải là GUEST card không
         if (card.cardType !== 'GUEST') {
             throw new Error('Card is not a GUEST card');
         }
-        
+
         // Tìm guest đang gắn với cardId này (chưa bị xóa)
-        const guest = await Guest.findOne({ 
-            where: { 
+        const guest = await Guest.findOne({
+            where: {
                 cardId: cardId,
-                isDelete: false 
-            } 
+                isDelete: false
+            }
         });
-        
+
         if (guest) {
             // Soft delete: đánh dấu isDelete = true và reset cardId
             guest.isDelete = true;
             guest.cardId = null;
             await guest.save();
-            
-            return { 
+
+            return {
                 message: 'Guest card reset successfully',
                 deletedGuest: {
                     guest_id: guest.guest_id,
@@ -292,7 +292,7 @@ const resetGuestCard = async (cardId) => {
             };
         } else {
             // Thẻ đã trống, không có guest nào gắn với nó
-            return { 
+            return {
                 message: 'Guest card is already empty',
                 deletedGuest: null
             };
@@ -305,14 +305,14 @@ const resetGuestCard = async (cardId) => {
 const assignCardToUser = async (cardId, userId) => {
     try {
         const card = await findCardById(cardId);
-        
+
         // Nếu card là GUEST, soft delete guest đang gắn với card
         if (card.cardType === 'GUEST') {
-            const guest = await Guest.findOne({ 
-                where: { 
+            const guest = await Guest.findOne({
+                where: {
                     cardId: cardId,
-                    isDelete: false 
-                } 
+                    isDelete: false
+                }
             });
             if (guest) {
                 // Soft delete: đánh dấu isDelete = true và reset cardId
@@ -321,23 +321,38 @@ const assignCardToUser = async (cardId, userId) => {
                 await guest.save();
             }
         }
-        
+
         // Cập nhật card cho userId và đổi cardType thành USER
         card.userId = userId;
         card.cardType = 'USER';
         card.status = 'ACTIVE';
         await card.save();
-        
+
         return card;
     } catch (error) {
         throw new Error('Error assigning card to user: ' + error.message);
     }
 }
 
+const assignCardToGuest = async (cardId, guestId) => {
+    try {
+        const card = await findCardById(cardId);
+
+        // Cập nhật card cho guestId và đổi cardType thành GUEST
+        card.userId = guestId;
+        card.cardType = 'GUEST';
+        card.status = 'ACTIVE';
+        await card.save();
+        return card;
+    } catch (error) {
+        throw new Error('Error assigning card to guest: ' + error.message);
+    }
+}
+
 const deleteCard = async (cardId) => {
     try {
         const card = await findCardById(cardId);
-        
+
         // Nếu card là GUEST type, xóa guest record trước
         if (card.cardType === 'GUEST') {
             const guest = await Guest.findOne({ where: { cardId: cardId } });
@@ -345,11 +360,11 @@ const deleteCard = async (cardId) => {
                 await guest.destroy();
             }
         }
-        
+
         // Xóa card
         await card.destroy();
-        
-        return { 
+
+        return {
             message: 'Card deleted successfully',
             cardId: cardId
         };
@@ -369,4 +384,8 @@ const toggleCardLock = async (cardId, isLocked) => {
     }
 }
 
-export { createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus, updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards, resetGuestCard, assignCardToUser, deleteCard, toggleCardLock };
+export {
+    createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus,
+    updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards,
+    resetGuestCard, assignCardToUser, deleteCard, toggleCardLock, assignCardToGuest
+};
