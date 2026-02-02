@@ -31,24 +31,24 @@ const findLockerById = async (lockerId) => {
         }
         return locker;
     } catch (error) {
-        throw new Error('Error finding locker by ID');
+        throw new Error('Error finding locker by ID' + error.message);
     }
 }
 
 const updateLockerBorrow = async (lockerId, userId, userType = 'USER') => {
     try {
         const locker = await findLockerById(lockerId);
-        if (locker) {
-            locker.user_use = userId;
-            locker.user_use_type = userType;
-            locker.status = 'IN_USE';
-            await locker.save();
-            return locker;
-        } else {
+        if (!locker) {
             throw new Error('Locker not found');
         }
+
+        locker.user_use = userId;
+        locker.user_use_type = userType;
+        locker.status = 'IN_USE';
+        await locker.save();
+        return locker;
     } catch (error) {
-        throw new Error('Error updating locker borrow status');
+        throw new Error('Error updating locker borrow status' + error.message);
     }
 }
 
@@ -86,7 +86,12 @@ const updateLockerConnectionStatus = async (lockerId, status) => {
 
 const getAllLockers = async () => {
     try {
-        const lockers = await Locker.findAll();
+        //chỉ trả về các tủ đã được active
+        const lockers = await Locker.findAll({
+            where: {
+                is_active: true
+            }
+        });
         return lockers;
     } catch (error) {
         throw new Error('Error retrieving lockers');

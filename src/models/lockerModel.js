@@ -56,20 +56,23 @@ Locker.init(
     }
 )
 
-User.hasOne(Locker, {
-    foreignKey: 'user_use',
-    as: 'locker'
-});
-
+// Associations
 Locker.belongsTo(User, {
     foreignKey: 'user_use',
     as: 'user',
-    constraints: false
+    constraints: false // Allow polymorphic association
 });
 
 Locker.belongsTo(Guest, {
     foreignKey: 'user_use',
     as: 'guest',
+    constraints: false // Allow polymorphic association
+});
+
+// Optional: Reverse association if needed, but ensure constraints are false
+User.hasOne(Locker, {
+    foreignKey: 'user_use',
+    as: 'locker',
     constraints: false
 });
 

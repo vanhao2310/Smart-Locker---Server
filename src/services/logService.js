@@ -128,7 +128,10 @@ const getAllLogs = async () => {
 
 const getLogsByUserId = async (userId) => {
     try {
-        const logs = await Log.findAll({ where: { userId: userId } });
+        const logs = await Log.findAll({
+            where: { userId: userId, userType: 'USER' },
+            order: [['created_at', 'DESC']]
+        });
         return logs;
     } catch (error) {
         throw new Error('Error fetching logs by user ID');

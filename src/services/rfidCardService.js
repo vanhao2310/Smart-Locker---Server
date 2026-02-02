@@ -8,22 +8,22 @@ const createCard = async (cardData) => {
         const { cardId, userId, cardType } = cardData;
         // Xác định cardType: nếu có userId thì USER, không có thì GUEST
         // Nếu cardType được truyền vào thì dùng giá trị đó, nếu không thì tự động xác định
-        let finalCardType = cardType;
-        if (!finalCardType) {
-            finalCardType = userId ? 'USER' : 'GUEST';
+        let _cardType = cardType;
+        if (!_cardType) {
+            _cardType = userId ? 'USER' : 'GUEST';
         }
 
         const newCard = await Card.create({
             cardId: cardId,
             userId: userId || null,
-            cardType: finalCardType,
+            cardType: _cardType,
             isueDate: new Date(),
             expiryDate: new Date(new Date().setFullYear(new Date().getFullYear() + 4)),
-            // 4 year from now
+            // 4 years
         });
         return newCard;
     } catch (error) {
-        throw new Error('Error creating RFID card');
+        throw new Error('Error creating RFID card: ' + error.message);
     }
 }
 
@@ -69,7 +69,7 @@ const findAllCards = async () => {
                     model: Guest,
                     as: 'guest',
                     required: false, // LEFT JOIN để lấy cả card không có guest (USER cards)
-                    attributes: ['guest_id', 'fullName']
+                    attributes: ['guest_id', 'fullName', 'isDelete']
                 }
             ]
         });
@@ -83,7 +83,7 @@ const findAllCards = async () => {
                 cardData.userEmail = cardData.user.email;
             }
             // Nếu cardType là GUEST thì lấy từ bảng guest
-            else if (cardData.cardType === 'GUEST' && cardData.guest) {
+            else if (cardData.cardType === 'GUEST' && cardData.guest && cardData.guest.isDelete === false) {
                 cardData.userFullName = cardData.guest.fullName;
                 cardData.userEmail = null; // Guest không có email
             }
@@ -283,6 +283,11 @@ const resetGuestCard = async (cardId) => {
             guest.cardId = null;
             await guest.save();
 
+            // Đồng thời cũng cần reset userId trong bảng Card về null vì thẻ GUEST thì userId là ID của guest
+            // Khi reset guest nghĩa là thẻ này không còn thuộc về ai nữa, trở thành thẻ trắng
+            card.userId = null;
+            await card.save();
+
             return {
                 message: 'Guest card reset successfully',
                 deletedGuest: {
@@ -384,8 +389,47 @@ const toggleCardLock = async (cardId, isLocked) => {
     }
 }
 
+const updateCardInfo = async (cardId, { cardType, expiryDate }) => {
+    try {
+        const card = await findCardById(cardId);
+
+        // Update Card Type
+        if (cardType) {
+            if (cardType === 'GUEST') {
+                if (card.cardType === 'USER') {
+                    // Chuyển từ USER sang GUEST: 
+                    // Xóa liên kết với User (userId = null)
+                    card.userId = null;
+                    card.cardType = 'GUEST';
+                }
+                // Nếu đang là GUEST thì không cần làm gì
+            } else if (cardType === 'USER') {
+                // Không hỗ trợ chuyển từ GUEST sang USER qua API này (cần assignCardToUser)
+                // Hoặc nếu đang là USER thì giữ nguyên
+            }
+        }
+
+        // Update Expiry Date
+        if (expiryDate) {
+            // Kiểm tra format ngày hợp lệ
+            const newExpiryDate = new Date(expiryDate);
+            if (!isNaN(newExpiryDate.getTime())) {
+                card.expiryDate = newExpiryDate;
+            } else {
+                throw new Error('Invalid expiry date format');
+            }
+        }
+
+        await card.save();
+        return card;
+    } catch (error) {
+        throw new Error('Error updating card info: ' + error.message);
+    }
+}
+
 export {
     createCard, findCardById, findCardByUserId, findAllCards, updateCardStatus,
     updateExpiryDateCard, getInactiveCards, activateCard, activateMultipleCards,
-    resetGuestCard, assignCardToUser, deleteCard, toggleCardLock, assignCardToGuest
+    resetGuestCard, assignCardToUser, deleteCard, toggleCardLock, assignCardToGuest,
+    updateCardInfo
 };

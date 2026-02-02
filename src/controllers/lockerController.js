@@ -228,7 +228,6 @@ const handleOpenRequest = async (req, res) => {
             });
         } catch (logError) {
             console.error('Error creating log:', logError);
-            // Không throw error, chỉ log để không ảnh hưởng đến response
         }
 
         // Gửi command đến MQTT server (nếu không có card, gửi "USERNOCARD")
@@ -272,7 +271,6 @@ const handleResetRequest = async (req, res) => {
             });
         } catch (logError) {
             console.error('Error creating log:', logError);
-            // Không throw error, chỉ log để không ảnh hưởng đến response
         }
 
         // Gửi command đến MQTT server

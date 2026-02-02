@@ -2,7 +2,7 @@ import sequelize from "../config/db.js";
 import { DataTypes, Model } from "sequelize";
 import User from "./userModel.js";
 
-class Notification extends Model {}
+class Notification extends Model { }
 Notification.init(
     {
         id: {

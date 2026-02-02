@@ -15,12 +15,7 @@ const UseLog = sequelize.define(
         userId: {
             type: DataTypes.INTEGER,
             allowNull: true,
-            references: {
-                model: User,
-                key: "id",
-            },
-            onUpdate: "CASCADE",
-            onDelete: "CASCADE",
+            // Strict references removed to allow polymorphic behavior (User or Guest)
         },
         userType: {
             type: DataTypes.ENUM("USER", "GUEST", "ADMIN", "UNDEFINE"),
@@ -62,8 +57,8 @@ const UseLog = sequelize.define(
 );
 
 // Thiết lập quan hệ Many-to-Many
-User.hasMany(UseLog, { foreignKey: "userId", as: "logs" });
-UseLog.belongsTo(User, { foreignKey: "userId", as: "user" });
+User.hasMany(UseLog, { foreignKey: "userId", as: "logs", constraints: false });
+UseLog.belongsTo(User, { foreignKey: "userId", as: "user", constraints: false });
 
 
 Locker.hasMany(UseLog, { foreignKey: "lockerId", as: "logs" });

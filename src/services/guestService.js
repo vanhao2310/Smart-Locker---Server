@@ -5,12 +5,12 @@ const createGuest = async (guestData) => {
     try {
         const { fullName } = guestData;
         const created_at = new Date();
-        
+
         // Tạo hashData từ (fullName, created_at, secret_key)
         const secretKey = process.env.GUEST_SECRET_KEY || 'default_secret_key';
         const hashInput = `${fullName}_${created_at.toISOString()}_${secretKey}`;
         const hashData = crypto.createHash('sha256').update(hashInput).digest('hex');
-        
+
         console.log('hashData', hashData);
 
         const newGuest = await Guest.create({
@@ -19,7 +19,7 @@ const createGuest = async (guestData) => {
             hashData: hashData,
             status: 'PENDING',
         });
-        
+
         return newGuest;
     } catch (error) {
         throw new Error('Error creating guest: ' + error.message);
@@ -69,11 +69,11 @@ const updateGuestCardId = async (guestId, cardId) => {
 
 const findGuestByCardId = async (cardId) => {
     try {
-        const guest = await Guest.findOne({ 
-            where: { 
+        const guest = await Guest.findOne({
+            where: {
                 cardId: cardId,
                 isDelete: false // Chỉ tìm guest chưa bị xóa
-            } 
+            }
         });
         return guest;
     } catch (error) {

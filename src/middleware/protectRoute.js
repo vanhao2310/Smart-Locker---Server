@@ -15,8 +15,8 @@ const protectRoute = async (req, res, next) => {
         if (!user) {
             return res.status(401).json({ error: "Unauthorized protect route" });
         }
-        // user.password = undefined; // Remove password from user object
-        console.log("user in protectRoute", user);
+        user.password = null; // Remove password from user object
+        console.log("user in protectRoute", user.id);
         req.user = user;
         next();
     } catch (error) {

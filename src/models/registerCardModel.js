@@ -2,7 +2,7 @@ import { DataTypes, Model } from "sequelize";
 import sequelize from "../config/db.js";
 import User from "./userModel.js";
 
-class RegisterCard extends Model {}
+class RegisterCard extends Model { }
 
 RegisterCard.init(
     {

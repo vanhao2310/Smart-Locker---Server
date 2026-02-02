@@ -1,8 +1,7 @@
 import { DataTypes, Model } from "sequelize";
 import sequelize from "../config/db.js";
-import Card from "./rfidCardModel.js";
 
-class Guest extends Model {}
+class Guest extends Model { }
 
 Guest.init(
     {
@@ -19,7 +18,7 @@ Guest.init(
             type: DataTypes.STRING,
             allowNull: true,
             references: {
-                model: Card,
+                model: 'rfid_cards',
                 key: "cardId",
             },
             onUpdate: "CASCADE",
@@ -49,11 +48,7 @@ Guest.init(
     }
 );
 
-// Define associations
-Guest.belongsTo(Card, {
-    foreignKey: "cardId",
-    as: "card",
-});
+// Define associations: Moved to app.js to avoid circular dependency
 
 export default Guest;
 

@@ -1,6 +1,7 @@
 import Notification from "../models/notificationModel.js";
 import sequelize from "../config/db.js";
 import { findUserById } from "./userService.js";
+import { Op } from "sequelize";
 
 const getAllNotifications = async () => {
     try {
@@ -30,7 +31,7 @@ const createMultipleNotifications = async (notificationData) => {
     const transaction = await sequelize.transaction();
     try {
         const { title, content, userIds, type } = notificationData;
-        
+
         // Tạo mảng notifications để bulk create
         const notificationsData = userIds.map(userId => ({
             title: title,
@@ -39,7 +40,7 @@ const createMultipleNotifications = async (notificationData) => {
             type: type || "INFO",
             isRead: false
         }));
-        
+
         const newNotifications = await Notification.bulkCreate(notificationsData, { transaction });
         await transaction.commit();
         return newNotifications;
@@ -54,18 +55,18 @@ const validateUsersExist = async (userIds) => {
         const users = await Promise.all(
             userIds.map(userId => findUserById(userId))
         );
-        
+
         const notFoundUsers = [];
         users.forEach((user, index) => {
             if (!user) {
                 notFoundUsers.push(userIds[index]);
             }
         });
-        
+
         if (notFoundUsers.length > 0) {
             throw new Error(`User(s) with id(s) ${notFoundUsers.join(', ')} not found`);
         }
-        
+
         return true;
     } catch (error) {
         throw new Error('Error validating users: ' + error.message);
@@ -88,10 +89,19 @@ const updateNotificationStatus = async (notificationId, isRead) => {
 
 const getNofificationByUserId = async (userId) => {
     try {
-        const notifications = await Notification.findAll({ where: { userId: userId } });
+        //lấy các thông báo có gắn với user hoặc thông báo hệ thống
+        const notifications = await Notification.findAll({
+            where: {
+                [Op.or]: [
+                    { userId: userId },
+                    { userId: null }
+                ]
+            }
+        });
         return notifications;
     } catch (error) {
-        throw new Error('Error fetching notifications by user ID');
+        console.error("Original error in getNofificationByUserId:", error);
+        throw new Error('Error fetching notifications by user ID: ' + error.message);
     }
 }
 
@@ -101,7 +111,7 @@ const getNotificationById = async (notificationId) => {
         return notification;
     } catch (error) {
         throw new Error('Error fetching notification by ID');
-    }   
+    }
 }
 
 const crateListNotification = async (notificationsData) => {
@@ -110,7 +120,7 @@ const crateListNotification = async (notificationsData) => {
         return newNotifications;
     } catch (error) {
         throw new Error('Error creating notifications');
-    }   
+    }
 }
 
 

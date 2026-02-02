@@ -552,7 +552,7 @@ async function checkOpen(cardId, personalData, lockerId) {
                 return false;
             }
 
-            // Kiểm tra locker - với guest, có thể kiểm tra locker đang được sử dụng
+            // Kiểm tra locker 
             const locker = await findLockerById(lockerId);
             if (!locker || locker.status !== 'IN_USE') {
                 console.error('Locker is not in use:', lockerId);

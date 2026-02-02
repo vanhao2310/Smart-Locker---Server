@@ -2,7 +2,7 @@ import { DataTypes, Model } from "sequelize";
 import sequelize from "../config/db.js";
 
 
-class User extends Model {}
+class User extends Model { }
 
 User.init(
   {
@@ -30,9 +30,9 @@ User.init(
       unique: true,
     },
     isBlock: {
-        type: DataTypes.BOOLEAN,
-        defaultValue: false,
-        allowNull: false,
+      type: DataTypes.BOOLEAN,
+      defaultValue: false,
+      allowNull: false,
     },
     role: {
       type: DataTypes.ENUM("ADMIN", "USER"),

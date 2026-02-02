@@ -2,7 +2,7 @@ import { DataTypes, Model } from "sequelize";
 import sequelize from "../config/db.js";
 import User from "./userModel.js";
 
-class Card extends Model {}
+class Card extends Model { }
 
 Card.init(
     {
@@ -14,12 +14,7 @@ Card.init(
         userId: {
             type: DataTypes.INTEGER,
             allowNull: true,
-            references: {
-                model: User,
-                key: "id",
-            },
-            onUpdate: "CASCADE",
-            onDelete: "SET NULL",
+            // Removed strict foreign key references to allow polymorphic behavior (User or Guest)
         },
         isueDate: {
             type: DataTypes.DATE,
@@ -55,14 +50,18 @@ Card.init(
 )
 //define associations
 Card.belongsTo(User, {
-  foreignKey: "userId",
-  as: "user",
+    foreignKey: "userId",
+    as: "user",
+    constraints: false // Disable constraints for polymorphic behavior
 });
+
+// Card-Guest association moved to app.js to avoid circular dependency
 
 // (Tuỳ chọn) nếu cần, tạo quan hệ ngược
 User.hasOne(Card, {
-  foreignKey: "userId",
-  as: "card",
+    foreignKey: "userId",
+    as: "card",
+    constraints: false
 });
 
 export default Card;

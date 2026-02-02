@@ -33,7 +33,7 @@ const findUserByEmail = async (email) => {
 
 const createUser = async (userData) => {
     try {
-        const { username, password, email, fullName, role} = userData;
+        const { username, password, email, fullName, role } = userData;
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
         const newUser = await User.create({
@@ -56,6 +56,7 @@ const findAllUsers = async () => {
                 model: Card,
                 as: 'card',
                 required: false, // LEFT JOIN để lấy cả user không có card
+                where: { cardType: 'USER' }, // Chỉ lấy thẻ USER
                 attributes: ['cardId']
             }]
         });
@@ -79,7 +80,7 @@ const changeUserPassword = async (userId, newPassword) => {
         const hashedPassword = await bcrypt.hash(newPassword, salt);
         user.password = hashedPassword;
         await user.save();
-        return  user;
+        return user;
     } catch (error) {
         throw new Error("Error changing user password");
     }
@@ -94,7 +95,7 @@ const changeUserBlockStatus = async (userId, isBlock) => {
         return user;
     } catch (error) {
         throw new Error("Error changing user block status");
-    }   
+    }
 };
 
 const updateUser = async (userId, updateData) => {
@@ -103,25 +104,25 @@ const updateUser = async (userId, updateData) => {
         if (!user) {
             throw new Error("User not found");
         }
-        
+
         // Chỉ cho phép cập nhật các trường: fullName, email, role
         // KHÔNG cho phép cập nhật: username, password, cardId, isBlock
         const allowedFields = ['fullName', 'email', 'role'];
         const filteredData = {};
-        
+
         Object.keys(updateData).forEach((key) => {
             if (allowedFields.includes(key)) {
                 filteredData[key] = updateData[key];
             }
         });
-        
+
         // Cập nhật các trường được phép
         Object.keys(filteredData).forEach((key) => {
             user[key] = filteredData[key];
         });
-        
+
         await user.save();
-        
+
         // Lấy lại user với cardId (nếu có)
         const updatedUser = await User.findByPk(userId, {
             include: [{
@@ -131,18 +132,20 @@ const updateUser = async (userId, updateData) => {
                 attributes: ['cardId']
             }]
         });
-        
+
         // Flatten cardId vào user object
         const userData = updatedUser.toJSON();
         userData.cardId = userData.card ? userData.card.cardId : null;
         delete userData.card;
         delete userData.password; // Không trả về password
-        
+
         return userData;
     } catch (error) {
         throw new Error("Error updating user data: " + error.message);
     }
 };
 
-export {findUserById, findUserByUsername, findUserByEmail, createUser, findAllUsers, 
-        changeUserPassword, changeUserBlockStatus, updateUser};
+export {
+    findUserById, findUserByUsername, findUserByEmail, createUser, findAllUsers,
+    changeUserPassword, changeUserBlockStatus, updateUser
+};
